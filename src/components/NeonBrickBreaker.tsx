@@ -20,7 +20,13 @@ import {
   ChassisId,
   GameSettings,
 } from '../types/game';
-import { generateBricksForWave, createBossForWave, isBossWave, getWaveTitle } from '../utils/waves';
+import { generateBricksForWave, createBossForWave, isBossWave, getWaveTitle, getWaveLandmark, WaveMeta } from '../utils/waves';
+import {
+  drawCambodiaBackdrop,
+  drawKhmerBrickDetail,
+  drawAngkorGuardianBoss,
+  drawGarudaPaddleAccent,
+} from '../utils/cambodiaBackdrop';
 import { soundManager } from '../utils/audio';
 import { progression, CHASSIS_CONFIGS } from '../utils/progression';
 import {
@@ -35,6 +41,7 @@ import {
   Shield,
   Disc3,
   AlertTriangle,
+  Landmark,
 } from 'lucide-react';
 
 interface Props {
@@ -77,7 +84,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
   const [overdriveMeter, setOverdriveMeter] = useState<number>(0);
   const [isOverdriveActive, setIsOverdriveActive] = useState<boolean>(false);
   const [barrierActive, setBarrierActive] = useState<boolean>(false);
-  const [waveBanner, setWaveBanner] = useState<{ title: string; subtitle: string; isBoss: boolean } | null>(null);
+  const [waveBanner, setWaveBanner] = useState<WaveMeta | null>(null);
   const [waveGraceSeconds, setWaveGraceSeconds] = useState<number>(0);
   const [waveClearBonus, setWaveClearBonus] = useState(0);
   const [bossHp, setBossHp] = useState<{ current: number; max: number; name: string } | null>(null);
@@ -102,6 +109,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
     runShards: number;
     totalBricksCleared: number;
     armoredDestroyed: number;
+    relicsAwakened: number;
     livesLostThisRun: number;
 
     // Juice & Camera
@@ -153,6 +161,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
     runShards: 0,
     totalBricksCleared: 0,
     armoredDestroyed: 0,
+    relicsAwakened: 0,
     livesLostThisRun: 0,
 
     shake: 0,
@@ -371,6 +380,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
       s.runShards = 0;
       s.totalBricksCleared = 0;
       s.armoredDestroyed = 0;
+      s.relicsAwakened = 0;
       s.livesLostThisRun = 0;
       s.overdriveMeter = 0;
       s.isOverdriveActive = false;
@@ -413,6 +423,10 @@ export const NeonBrickBreaker: React.FC<Props> = ({
 
     // Generate Bricks & Boss
     s.bricks = generateBricksForWave(targetWave, CANVAS_WIDTH);
+
+    if (targetWave >= 6) {
+      callbacksRef.current.onTriggerAchievementToast('khmer_skyline');
+    }
 
     if (isBossWave(targetWave)) {
       const boss = createBossForWave(targetWave, CANVAS_WIDTH);
@@ -1206,6 +1220,17 @@ export const NeonBrickBreaker: React.FC<Props> = ({
         if (brick.type === 'goldCarrier') {
           callbacksRef.current.onTriggerAchievementToast('gold_hunter');
         }
+        if (brick.type === 'templeRelic') {
+          s.relicsAwakened++;
+          addOverdriveCharge(18);
+          addShockwave(brick.x + brick.width / 2, brick.y + brick.height / 2, '#f5b82e', 135);
+          addGridRipple(brick.x + brick.width / 2, brick.y + brick.height / 2, 18, 150);
+          spawnParticles(brick.x + brick.width / 2, brick.y + brick.height / 2, '#ffd700', 26, 1.4, true);
+          addFloatingText('✦ ANGKOR BLESSING! ✦', brick.x + brick.width / 2, brick.y - 16, '#ffd700');
+          if (s.relicsAwakened >= 4) {
+            callbacksRef.current.onTriggerAchievementToast('angkor_architect');
+          }
+        }
 
         // Explosive Brick Detonation
         if (brick.type === 'explosive') {
@@ -1453,6 +1478,17 @@ export const NeonBrickBreaker: React.FC<Props> = ({
         ctx.stroke();
       }
 
+      // 1.5 Cambodia Landmark Architectural Backdrop (Angkor Wat, Bayon, Phnom Penh Buildings)
+      drawCambodiaBackdrop(
+        ctx,
+        CANVAS_WIDTH,
+        CANVAS_HEIGHT,
+        getWaveLandmark(s.wave),
+        currentTime / 1000,
+        s.isOverdriveActive,
+        glow
+      );
+
       // 2. Glowing Boundary Border
       ctx.strokeStyle = s.isOverdriveActive ? '#ffe600' : '#00f0ff';
       ctx.shadowColor = s.isOverdriveActive ? '#ffe600' : '#00f0ff';
@@ -1539,66 +1575,15 @@ export const NeonBrickBreaker: React.FC<Props> = ({
           ctx.fillText('◆GOLD◆', b.x + b.width / 2, b.y + b.height / 2 + 3);
         }
 
+        // Khmer Architectural & Sacred Temple Relic Carving Details
+        drawKhmerBrickDetail(ctx, b, currentTime / 1000, glow);
+
         ctx.restore();
       });
 
-      // 5. Render Cyber-Boss
+      // 5. Render Angkor Guardian Boss
       if (s.boss) {
-        const b = s.boss;
-        ctx.save();
-
-        // Telegraph Laser Beam Line
-        if (b.laserFiringTimer > 0) {
-          ctx.fillStyle = 'rgba(255, 7, 58, 0.75)';
-          ctx.shadowColor = '#ff073a';
-          ctx.shadowBlur = glow(isHighBloom ? 20 : 6);
-          ctx.fillRect(b.laserX - b.laserWidth / 2, b.y + b.height, b.laserWidth, CANVAS_HEIGHT);
-        } else if (b.laserWarningTimer < 1.5) {
-          // Warning dotted laser line
-          ctx.strokeStyle = 'rgba(255, 7, 58, 0.45)';
-          ctx.lineWidth = 2;
-          ctx.setLineDash([8, 8]);
-          ctx.beginPath();
-          ctx.moveTo(b.laserX, b.y + b.height);
-          ctx.lineTo(b.laserX, CANVAS_HEIGHT);
-          ctx.stroke();
-        }
-
-        // Orbiting Shield Nodes
-        b.shieldNodes.forEach((node) => {
-          if (node.hp <= 0) return;
-          const nx = b.x + b.width / 2 + Math.cos(node.angle) * node.radius;
-          const ny = b.y + b.height / 2 + Math.sin(node.angle) * (node.radius * 0.5);
-
-          ctx.fillStyle = node.color;
-          ctx.shadowColor = node.color;
-          ctx.shadowBlur = glow(12);
-          ctx.beginPath();
-          ctx.arc(nx, ny, 10, 0, Math.PI * 2);
-          ctx.fill();
-        });
-
-        // Boss Main Body
-        ctx.fillStyle = b.hp < b.maxHp * 0.4 ? '#ff073a' : '#ff007f';
-        ctx.shadowColor = ctx.fillStyle;
-        ctx.shadowBlur = glow(isHighBloom ? 20 : 6);
-
-        ctx.beginPath();
-        ctx.roundRect(b.x, b.y, b.width, b.height, 10);
-        ctx.fill();
-
-        // Boss Core Eye
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(b.x + b.width / 2, b.y + b.height / 2, 12, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = '#070814';
-        ctx.beginPath();
-        ctx.arc(b.x + b.width / 2, b.y + b.height / 2, 5, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
+        drawAngkorGuardianBoss(ctx, s.boss, CANVAS_HEIGHT, isHighBloom, glow);
       }
 
       // 6. Boss Hazards
@@ -1698,6 +1683,9 @@ export const NeonBrickBreaker: React.FC<Props> = ({
       ctx.beginPath();
       ctx.roundRect(s.paddle.x + 4, s.paddle.y + 2, s.paddle.width - 8, 3, 2);
       ctx.fill();
+
+      // Garuda Khmer wing accent
+      drawGarudaPaddleAccent(ctx, s.paddle, s.isOverdriveActive);
 
       // Laser cannons
       if (s.paddle.laserMode || s.isOverdriveActive) {
@@ -1900,7 +1888,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
             </div>
 
             <div className="hud-wave bg-black/60 backdrop-blur-sm px-2.5 py-1.5 rounded-lg border border-neon-cyan/40 shadow-neon-cyan text-neon-cyan text-[10px]">
-              WAVE {wave}
+              W{wave} • {waveBanner?.landmarkLabel || 'ANGKOR'}
             </div>
           </div>
         </div>
@@ -1962,6 +1950,10 @@ export const NeonBrickBreaker: React.FC<Props> = ({
         {gameState === 'READY' && (
           <div className="absolute inset-0 bg-black/45 backdrop-blur-[2px] flex flex-col items-center justify-center pointer-events-none z-30">
             <div className="bg-arcade-panel/95 border-2 border-neon-cyan p-6 rounded-2xl shadow-neon-cyan text-center max-w-sm mx-4 animate-bounce">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 mb-2 rounded-full bg-amber-500/15 border border-amber-400/50 text-amber-300 font-mono text-[9px] tracking-widest">
+                <Landmark className="w-3 h-3" />
+                <span>CAMBODIA EDITION • {waveBanner?.landmarkLabel || 'ANGKOR WAT'}</span>
+              </div>
               <h2 className="font-pixel text-neon-cyan text-xs sm:text-sm mb-1">
                 {waveBanner?.title || `WAVE ${wave}`}
               </h2>

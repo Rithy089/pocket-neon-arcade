@@ -68,6 +68,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .game-card small { color: var(--accent); font-size: 9px; letter-spacing: 2px; }
 .game-card h2 { font-size: 22px; line-height: 1.15; font-weight: 800; letter-spacing: 1px; margin: 8px 0 10px; }
 .game-card > svg { margin-left: auto; width: 17px; color: var(--accent); }
+.game-card > svg.angkor-emblem { width: 46px; height: 28px; align-self: center; opacity: 0.92; filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 45%, transparent)); }
 .game-tags { color: #7c8ba6; font-size: 8px; letter-spacing: 1px; }
 .arcade-nav { display: grid; gap: 2px; }
 .arcade-nav button { display: flex; align-items: center; text-align: left; gap: 14px; padding: 13px 8px; border-bottom: 1px solid #ffffff0d; border-radius: 6px; transition: background .15s; }
@@ -135,6 +136,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .palette-option:disabled { opacity: .5; }
 .palette-swatch { width: 40px; height: 40px; border-radius: 9px; flex-shrink: 0; }
 .palette-option strong { font-size: 14px; }
+.palette-title-row { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.palette-tag { font: 8px 'Courier New', monospace; letter-spacing: 1px; color: #f5b82e; border: 1px solid #f5b82e66; background: #f5b82e18; padding: 2px 5px; border-radius: 4px; }
 .palette-option small { display: block; font: 9px monospace; color: #8b9db7; margin-top: 4px; }
 .palette-option > svg { margin-left: auto; color: #00f0ff; }
 .palette-note { display: block; color: #667891; font-size: 11px; margin-top: 18px; }

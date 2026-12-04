@@ -12,7 +12,8 @@ import {
   Crosshair,
   CircleDot,
   CheckCircle2,
-  Lock
+  Lock,
+  Landmark
 } from 'lucide-react';
 import { ACHIEVEMENTS_LIST } from '../utils/progression';
 import { Achievement } from '../types/game';
@@ -33,6 +34,7 @@ const ICON_MAP: Record<string, React.ReactNode> = {
   Trophy: <Trophy className="w-5 h-5 text-neon-yellow" />,
   Crosshair: <Crosshair className="w-5 h-5 text-neon-pink" />,
   CircleDot: <CircleDot className="w-5 h-5 text-neon-green" />,
+  Landmark: <Landmark className="w-5 h-5 text-amber-400" />,
 };
 
 export const AchievementsModal: React.FC<ModalProps> = ({ isOpen, onClose, unlockedMap }) => {

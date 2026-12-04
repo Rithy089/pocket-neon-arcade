@@ -189,3 +189,15 @@ test('buff countdown publication does not trigger a React state change every sim
   const buffUpdates = game.uiUpdates.filter(value => value && typeof value === 'object' && 'laser' in value && 'overdrive' in value);
   assert.equal(buffUpdates.length, 2, 'initialization and first publication only; unchanged timers do not publish');
 });
+
+test('Angkor Wat wave generates temple relics whose destruction triggers Angkor Blessing overdrive charge', () => {
+  const game = createGame(), s = game.state;
+  const relic = s.bricks.find(b => b.type === 'templeRelic');
+  assert.ok(relic, 'Wave 1 Angkor Wat formation includes Sacred Temple Relic bricks');
+  s.gameState = 'PLAYING';
+  s.bricks = [relic];
+  s.lasers = [{ id: 'relic-shot', x: relic.x + relic.width / 2, y: relic.y + relic.height / 2, width: 5, height: 16, speedY: 0, color: '#fff' }];
+  game.step();
+  assert.equal(s.relicsAwakened, 1);
+  assert.ok(s.overdriveMeter >= 22, 'Temple Relic awards normal +18 Angkor Blessing overdrive charge');
+});

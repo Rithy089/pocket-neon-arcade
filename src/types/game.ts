@@ -25,7 +25,7 @@ export interface Ball {
   isPlasma?: boolean; // Piercing during Overdrive
 }
 
-export type ChassisId = 'vanguard' | 'phantom' | 'titan';
+export type ChassisId = 'vanguard' | 'phantom' | 'titan' | 'garuda';
 
 export interface ChassisConfig {
   id: ChassisId;
@@ -57,7 +57,26 @@ export interface Paddle {
   trail: { x: number; y: number; width: number; alpha: number }[];
 }
 
-export type BrickType = 'normal' | 'armored' | 'explosive' | 'bonus' | 'speed' | 'phase' | 'goldCarrier';
+export type CambodiaLandmarkId =
+  | 'angkorWat'
+  | 'bayon'
+  | 'independence'
+  | 'royalPalace'
+  | 'banteaySrei'
+  | 'phnomPenh'
+  | 'angkorGuardian';
+
+export type BrickType =
+  | 'normal'
+  | 'armored'
+  | 'explosive'
+  | 'bonus'
+  | 'speed'
+  | 'phase'
+  | 'goldCarrier'
+  | 'templeRelic';
+
+export type BrickArchitectureRole = 'spire' | 'tower' | 'gate' | 'pillar' | 'roof';
 
 export interface Brick {
   id: string;
@@ -77,6 +96,7 @@ export interface Brick {
   phaseTimer?: number;
   vx?: number; // Moving brick / carrier
   shardsDrop?: number;
+  architecturalRole?: BrickArchitectureRole;
 }
 
 export interface NeonShard {

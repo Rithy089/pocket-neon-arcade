@@ -120,3 +120,19 @@ test('a record survives reloading without submitting initials; invalid transacti
   assert.equal(reloaded.spendShards(-50), false); assert.equal(reloaded.spendShards(NaN), false);
   assert.equal(reloaded.addShards(NaN), 321);
 });
+
+test('Cambodia palettes and Angkor Garuda chassis unlock and persist cleanly', () => {
+  const { progression, storage } = loadStore({ shards: 500 });
+  assert.equal(progression.selectPalette('angkor'), true);
+  assert.equal(progression.getData().shards, 500, 'Angkor Wat Gold is free to unlock');
+  assert.equal(progression.selectPalette('bayon'), true);
+  assert.equal(progression.getData().shards, 380);
+  assert.equal(progression.unlockChassis('garuda'), true);
+  assert.equal(progression.getData().shards, 30);
+  assert.equal(progression.getData().selectedChassis, 'garuda');
+  const reloaded = loadStore(JSON.parse(storage.get('pocket_neon_save_v2'))).progression.getData();
+  assert.equal(reloaded.selectedPalette, 'bayon');
+  assert.equal(reloaded.palettesUnlocked.includes('angkor'), true);
+  assert.equal(reloaded.selectedChassis, 'garuda');
+  assert.equal(reloaded.chassisUnlocked.garuda, true);
+});

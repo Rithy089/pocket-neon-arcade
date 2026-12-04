@@ -61,6 +61,21 @@ export const CHASSIS_CONFIGS: Record<ChassisId, ChassisConfig> = {
     unlocked: false,
     cost: 500,
   },
+  garuda: {
+    id: 'garuda',
+    name: 'ANGKOR GARUDA',
+    tagline: 'ROYAL KHMER WING',
+    description: 'Gilded temple interceptor with wide Khmer wings, rapid +25% Overdrive charge, +1 Life & Barrier.',
+    width: 124,
+    speed: 10.5,
+    color: '#f5b82e',
+    glowColor: 'rgba(245, 184, 46, 0.9)',
+    overdriveChargeRate: 1.25,
+    bonusLives: 1,
+    hasBarrierShield: true,
+    unlocked: false,
+    cost: 350,
+  },
 };
 
 export const ACHIEVEMENTS_LIST: Achievement[] = [
@@ -134,6 +149,20 @@ export const ACHIEVEMENTS_LIST: Achievement[] = [
     rewardShards: 500,
     iconName: 'Trophy',
   },
+  {
+    id: 'angkor_architect',
+    title: 'ANGKOR RELIC KEEPER',
+    description: 'Awaken 4 Sacred Temple Relics in a single run',
+    rewardShards: 160,
+    iconName: 'Landmark',
+  },
+  {
+    id: 'khmer_skyline',
+    title: 'PHNOM PENH SKYLINE',
+    description: 'Reach the Phnom Penh Tower sector (Wave 6+)',
+    rewardShards: 220,
+    iconName: 'Crown',
+  },
 ];
 
 const DEFAULT_LEADERBOARD: LeaderboardEntry[] = [
@@ -155,6 +184,7 @@ export const DEFAULT_PROGRESSION: ProgressionData = {
     vanguard: true,
     phantom: false,
     titan: false,
+    garuda: false,
   },
   upgrades: {
     magnetField: { tier: 0, maxTier: 5, costs: [40, 100, 220, 450, 900] },
@@ -215,7 +245,7 @@ export class ProgressionManager {
         // Prices and tier limits always come from the current game, never the save.
       }
       const savedUnlocks = asRecord(parsed.chassisUnlocked);
-      for (const id of ['phantom', 'titan'] as const) migrated.chassisUnlocked[id] = savedUnlocks[id] === true;
+      for (const id of ['phantom', 'titan', 'garuda'] as const) migrated.chassisUnlocked[id] = savedUnlocks[id] === true;
       migrated.selectedChassis = isChassis(parsed.selectedChassis) && migrated.chassisUnlocked[parsed.selectedChassis] ? parsed.selectedChassis : 'vanguard';
       const paletteIds = Array.isArray(parsed.palettesUnlocked) ? parsed.palettesUnlocked.filter((id): id is PaletteId => typeof id === 'string' && Object.prototype.hasOwnProperty.call(PALETTES, id)) : [];
       migrated.palettesUnlocked = [...new Set<PaletteId>(['tokyo', ...paletteIds])];

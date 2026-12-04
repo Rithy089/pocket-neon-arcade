@@ -31,17 +31,27 @@ export function ArcadeCabinet(props: Props) {
     </header>
     <div className="arcade-layout" id="arcade">
       <aside className="arcade-intro">
-        <div className="eyebrow"><span className="status-dot" /> VOL. 01 / THE NEON COLLECTION</div>
-        <h1>SMALL SCREEN.<br /><span>BIG ENERGY.</span></h1>
-        <p>Your next high score is one run away. Break the grid, chain your combos, and push past the next boss.</p>
-        <div className="game-card"><span className="game-card-number">01</span><div><small>NOW PLAYING</small><h2>NEON<br />BRICK BREAKER</h2><span className="game-tags">REFLEX / ENDLESS WAVES / SOLO</span></div><ArrowUpRight /></div>
+        <div className="eyebrow"><span className="status-dot" /> VOL. 01 / CAMBODIA NEON EDITION</div>
+        <h1>ANGKOR LIGHTS.<br /><span>NEON ENERGY.</span></h1>
+        <p>Break through glowing Angkor Wat prangs, Bayon stone towers, and Phnom Penh skylines. Awaken Sacred Temple Relics and defeat the Angkor Guardian.</p>
+        <div className="game-card">
+          <span className="game-card-number">01</span>
+          <div>
+            <small>NOW PLAYING • CAMBODIA EDITION</small>
+            <h2>NEON<br />BRICK BREAKER</h2>
+            <span className="game-tags">ANGKOR WAT / BAYON / PHNOM PENH</span>
+          </div>
+          <svg className="angkor-emblem" viewBox="0 0 64 40" width="46" height="28" aria-hidden="true">
+            <path d="M4 36 H60 M8 36 V26 H56 V36 M12 26 L15 16 L18 26 M21 26 L25 11 L29 26 M28 26 L32 4 L36 26 M35 26 L39 11 L43 26 M46 26 L49 16 L52 26" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </div>
         <nav className="arcade-nav" aria-label="Arcade menu">
-          <button onClick={props.onOpenShop}><ShoppingBag /><span>Cyber shop<small>UPGRADE YOUR NEXT RUN</small></span><ArrowUpRight /></button>
+          <button onClick={props.onOpenShop}><ShoppingBag /><span>Cyber shop<small>UPGRADES &amp; ANGKOR GARUDA CHASSIS</small></span><ArrowUpRight /></button>
           <button onClick={props.onOpenLeaderboard}><Trophy /><span>Hall of fame<small>NEON BRICK BREAKER / LOCAL TOP 5</small></span><ArrowUpRight /></button>
-          <button onClick={props.onOpenAchievements}><Award /><span>Achievements<small>CHASE SOMETHING NEW</small></span><ArrowUpRight /></button>
+          <button onClick={props.onOpenAchievements}><Award /><span>Achievements<small>TEMPLE RELICS &amp; SKYLINE GOALS</small></span><ArrowUpRight /></button>
           <button onClick={props.onOpenPalettes}><Palette /><span>Neon palettes<small>{theme.name.toUpperCase()}</small></span><ArrowUpRight /></button>
         </nav>
-        <div className="session-tip"><span>PRO TIP / 01</span><p>Save Overdrive for armored clusters. Five seconds of plasma can change the whole run.</p></div>
+        <div className="session-tip"><span>KHMER TIP / 01</span><p>Break golden Sacred Temple Relics (✦) to trigger Angkor Blessing for +18% Overdrive charge and bonus coins.</p></div>
       </aside>
       <section className="cabinet" aria-label="Neon Brick Breaker arcade cabinet">
         <div className="cabinet-title"><span><span className="status-dot" /> PLAYER ONE</span><span>FREE PLAY <Gamepad2 size={14} /></span></div>

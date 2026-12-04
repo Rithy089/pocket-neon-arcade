@@ -206,12 +206,13 @@ export const CyberShopModal: React.FC<Props> = ({ isOpen, onClose, onDataChange 
             <span>CHASSIS HANGAR & LOADOUT SELECTION</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono">
             {(Object.keys(CHASSIS_CONFIGS) as ChassisId[]).map((id) => {
               const cfg = CHASSIS_CONFIGS[id];
               const isUnlocked = data.chassisUnlocked[id];
               const isSelected = data.selectedChassis === id;
               const canAfford = data.shards >= cfg.cost;
+              const isCambodiaSpecial = id === 'garuda';
 
               return (
                 <div
@@ -219,6 +220,8 @@ export const CyberShopModal: React.FC<Props> = ({ isOpen, onClose, onDataChange 
                   className={`relative bg-black/40 rounded-xl p-3.5 flex flex-col justify-between border-2 transition-all ${
                     isSelected
                       ? 'border-neon-cyan shadow-[0_0_15px_rgba(0,240,255,0.4)] bg-neon-cyan/5'
+                      : isCambodiaSpecial
+                      ? 'border-amber-400/50 hover:border-amber-300'
                       : isUnlocked
                       ? 'border-slate-700 hover:border-slate-500'
                       : 'border-slate-800/80 opacity-75'
@@ -231,6 +234,10 @@ export const CyberShopModal: React.FC<Props> = ({ isOpen, onClose, onDataChange 
                       {isSelected ? (
                         <span className="px-1.5 py-0.5 rounded bg-neon-cyan/20 border border-neon-cyan text-[9px] font-pixel text-neon-cyan">
                           ACTIVE
+                        </span>
+                      ) : isCambodiaSpecial && !isUnlocked ? (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-400/15 border border-amber-400/60 text-[8px] font-pixel text-amber-300">
+                          KHMER
                         </span>
                       ) : !isUnlocked ? (
                         <Lock className="w-3.5 h-3.5 text-slate-500" />

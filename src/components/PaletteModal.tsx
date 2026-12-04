@@ -11,12 +11,19 @@ export function PaletteModal({ onClose, onChange }: { onClose: () => void; onCha
       <div className="palette-balance">YOUR WALLET <strong>{data.shards.toLocaleString()} COINS</strong></div>
       {(Object.entries(PALETTES) as [PaletteId, typeof PALETTES[PaletteId]][]).map(([id, palette]) => {
         const unlocked = data.palettesUnlocked.includes(id), selected = data.selectedPalette === id;
+        const isFree = !unlocked && palette.cost === 0;
         return <button key={id} className={`palette-option ${selected ? 'selected' : ''}`}
           disabled={!unlocked && data.shards < palette.cost} aria-pressed={selected}
           onClick={() => { if (progression.selectPalette(id)) onChange(); }}>
           <span className="palette-swatch" style={{ background: `linear-gradient(135deg, ${palette.primary}, ${palette.secondary})` }} />
-          <span><strong>{palette.name}</strong><small>{selected ? 'EQUIPPED' : unlocked ? 'SELECT PALETTE' : `${palette.cost} NEON COINS`}</small></span>
-          {selected ? <Check size={18} /> : !unlocked ? <Lock size={16} /> : null}
+          <span>
+            <strong className="palette-title-row">
+              {palette.name}
+              {palette.tag && <span className="palette-tag">{palette.tag}</span>}
+            </strong>
+            <small>{selected ? 'EQUIPPED' : unlocked ? 'SELECT PALETTE' : isFree ? 'FREE • UNLOCK & EQUIP' : `${palette.cost} NEON COINS`}</small>
+          </span>
+          {selected ? <Check size={18} /> : !unlocked && !isFree ? <Lock size={16} /> : null}
         </button>;
       })}
       <small className="palette-note">Colors are cosmetic. Your upgrades and scores stay with you.</small>
