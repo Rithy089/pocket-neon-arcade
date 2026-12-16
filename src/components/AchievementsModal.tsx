@@ -108,7 +108,7 @@ export const AchievementsModal: React.FC<ModalProps> = ({ isOpen, onClose, unloc
                   <span className="text-[10px] font-pixel text-neon-yellow">
                     +{ach.rewardShards}
                   </span>
-                  <span className="text-[8px] font-mono text-slate-500 block">SHARDS</span>
+                  <span className="text-[8px] font-mono text-slate-500 block">COINS</span>
                 </div>
               </div>
             );
@@ -136,7 +136,7 @@ export const AchievementToast: React.FC<ToastProps> = ({ achievement, onDismiss 
   return (
     <div
       onClick={onDismiss}
-      className="fixed top-6 right-6 z-50 max-w-sm w-full bg-[#0a0c1a]/95 border-2 border-neon-yellow rounded-2xl p-4 shadow-[0_0_25px_rgba(255,230,0,0.5)] cursor-pointer animate-bounce backdrop-blur-md font-pixel select-none"
+      className="fixed top-6 left-4 right-4 sm:left-auto sm:right-6 sm:w-full z-50 max-w-sm bg-[#0a0c1a]/95 border-2 border-neon-yellow rounded-2xl p-4 shadow-[0_0_25px_rgba(255,230,0,0.5)] cursor-pointer animate-bounce backdrop-blur-md font-pixel select-none"
     >
       <div className="flex items-center gap-3">
         <div className="p-2 rounded-xl bg-neon-yellow/20 border border-neon-yellow shadow-neon-yellow">
@@ -151,7 +151,7 @@ export const AchievementToast: React.FC<ToastProps> = ({ achievement, onDismiss 
         </div>
         <div className="text-right pl-2 border-l border-slate-800">
           <span className="text-xs text-neon-yellow font-bold">+{achievement.rewardShards}</span>
-          <span className="text-[8px] text-slate-400 font-mono block">SHARDS</span>
+          <span className="text-[8px] text-slate-400 font-mono block">COINS</span>
         </div>
       </div>
     </div>

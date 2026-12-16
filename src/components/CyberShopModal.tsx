@@ -77,7 +77,7 @@ export const CyberShopModal: React.FC<Props> = ({ isOpen, onClose, onDataChange 
     },
     emergencyBarrier: {
       name: 'EMERGENCY BARRIER',
-      desc: 'Projects a rechargeable bottom safety laser floor that bounces back a lost ball once per wave.',
+      desc: 'Projects a rechargeable bottom safety laser floor that bounces back a lost ball. Starts each wave with 1 charge per tier (+1 bonus with Titan or Garuda chassis).',
       icon: <Shield className="w-5 h-5 text-neon-green" />,
       color: 'border-neon-green text-neon-green',
     },
@@ -99,7 +99,7 @@ export const CyberShopModal: React.FC<Props> = ({ isOpen, onClose, onDataChange 
               <Zap className="w-6 h-6 text-neon-cyan animate-pulse" />
             </div>
             <div>
-              <h2 className="text-sm sm:text-base text-neon-cyan tracking-wider">CYBER MODIFICATION LAB</h2>
+              <h2 className="cyber-shop-title text-xs sm:text-base text-neon-cyan tracking-wider">CYBER MODIFICATION LAB</h2>
               <p className="text-[9px] text-slate-400 font-mono mt-0.5">PERMANENT QUANTUM CORE AUGMENTATIONS</p>
             </div>
           </div>

@@ -20,7 +20,7 @@ import {
   ChassisId,
   GameSettings,
 } from '../types/game';
-import { generateBricksForWave, createBossForWave, isBossWave, getWaveTitle, getWaveLandmark, WaveMeta } from '../utils/waves';
+import { generateBricksForWave, createBossForWave, isBossWave, getWaveTitle, getWaveLandmark, WaveMeta, BOSS_WAVE_TOP_OFFSET } from '../utils/waves';
 import {
   drawCambodiaBackdrop,
   drawKhmerBrickDetail,
@@ -83,7 +83,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
   const [combo, setCombo] = useState<number>(0);
   const [overdriveMeter, setOverdriveMeter] = useState<number>(0);
   const [isOverdriveActive, setIsOverdriveActive] = useState<boolean>(false);
-  const [barrierActive, setBarrierActive] = useState<boolean>(false);
+  const [barrierCharges, setBarrierCharges] = useState<number>(0);
   const [waveBanner, setWaveBanner] = useState<WaveMeta | null>(null);
   const [waveGraceSeconds, setWaveGraceSeconds] = useState<number>(0);
   const [waveClearBonus, setWaveClearBonus] = useState(0);
@@ -139,6 +139,8 @@ export const NeonBrickBreaker: React.FC<Props> = ({
     // Barrier Floor
     barrierFloorActive: boolean;
     hasEmergencyBarrierUpgrade: boolean;
+    barrierCharges: number;
+    barrierMaxCharges: number;
 
     waveTransitionRemaining: number;
 
@@ -199,6 +201,8 @@ export const NeonBrickBreaker: React.FC<Props> = ({
 
     barrierFloorActive: false,
     hasEmergencyBarrierUpgrade: false,
+    barrierCharges: 0,
+    barrierMaxCharges: 0,
 
     waveTransitionRemaining: 0,
     powerUpTimers: { laser: 0, widePaddle: 0, slowMotion: 0 },
@@ -415,21 +419,25 @@ export const NeonBrickBreaker: React.FC<Props> = ({
     s.paddle.laserMode = false;
     s.paddle.shieldActive = chassisCfg.hasBarrierShield;
 
-    // Check emergency barrier upgrade (recharged each wave)
+    // Emergency Barrier: 1 charge per shop tier, plus 1 bonus with Titan or Garuda chassis.
     const barrierTier = progData.upgrades.emergencyBarrier.tier;
-    s.hasEmergencyBarrierUpgrade = barrierTier > 0 || chassisCfg.hasBarrierShield;
-    s.barrierFloorActive = s.hasEmergencyBarrierUpgrade;
-    setBarrierActive(s.barrierFloorActive);
+    const totalBarrierCharges = barrierTier + (chassisCfg.hasBarrierShield ? 1 : 0);
+    s.hasEmergencyBarrierUpgrade = totalBarrierCharges > 0;
+    s.barrierMaxCharges = totalBarrierCharges;
+    s.barrierCharges = totalBarrierCharges;
+    s.barrierFloorActive = totalBarrierCharges > 0;
+    setBarrierCharges(totalBarrierCharges);
 
-    // Generate Bricks & Boss
-    s.bricks = generateBricksForWave(targetWave, CANVAS_WIDTH);
+    // Generate Bricks & Boss (reserve extra top space on boss waves for the HUD stack)
+    const bossWave = isBossWave(targetWave);
+    s.bricks = generateBricksForWave(targetWave, CANVAS_WIDTH, bossWave ? BOSS_WAVE_TOP_OFFSET : undefined);
 
     if (targetWave >= 6) {
       callbacksRef.current.onTriggerAchievementToast('khmer_skyline');
     }
 
-    if (isBossWave(targetWave)) {
-      const boss = createBossForWave(targetWave, CANVAS_WIDTH);
+    if (bossWave) {
+      const boss = createBossForWave(targetWave, CANVAS_WIDTH, BOSS_WAVE_TOP_OFFSET);
       s.boss = boss;
       setBossHp({ current: boss.hp, max: boss.maxHp, name: boss.name });
     } else {
@@ -510,8 +518,12 @@ export const NeonBrickBreaker: React.FC<Props> = ({
     soundManager.stopBgm();
     soundManager.playCoin();
     initWave(1, false);
-    return () => soundManager.stopBgm();
   }, [initWave]);
+
+  // Stop procedural bassline if the cabinet unmounts mid-run.
+  useEffect(() => () => {
+    soundManager.stopBgm();
+  }, []);
 
   // Toggle Pause
   const pausedFrom = useRef<'PLAYING' | 'WAVE_TRANSITION'>('PLAYING');
@@ -569,6 +581,12 @@ export const NeonBrickBreaker: React.FC<Props> = ({
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
+    // Draw the 640x720 logical field at device pixel density so large desktop
+    // displays stay crisp without changing any collision coordinates.
+    const pixelRatio = Math.max(1, Math.min(2, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1));
+    if (canvas.width !== CANVAS_WIDTH * pixelRatio) canvas.width = CANVAS_WIDTH * pixelRatio;
+    if (canvas.height !== CANVAS_HEIGHT * pixelRatio) canvas.height = CANVAS_HEIGHT * pixelRatio;
 
     let animationFrameId: number;
     const glow = (amount: number) => settings.bloomMode === 'off' ? 0 : settings.bloomMode === 'performance' ? Math.min(4, amount) : amount;
@@ -745,7 +763,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
 
         // --- 6. Falling Power-ups & Shards with Magnet Field ---
         const magnetTier = progData.upgrades.magnetField.tier;
-        const magnetRadius = 60 + magnetTier * 38;
+        const magnetRadius = 60 + magnetTier * 35;
         const paddleCenterX = s.paddle.x + s.paddle.width / 2;
         const paddleCenterY = s.paddle.y + s.paddle.height / 2;
 
@@ -762,12 +780,12 @@ export const NeonBrickBreaker: React.FC<Props> = ({
             pw.y += Math.sin(pullAngle) * 3.5;
           }
 
-          // Paddle catch
+          // Paddle catch (power-ups are rendered centered on pw.x)
           if (
             pw.y + pw.height >= s.paddle.y &&
             pw.y <= s.paddle.y + s.paddle.height &&
-            pw.x + pw.width >= s.paddle.x &&
-            pw.x <= s.paddle.x + s.paddle.width
+            pw.x + pw.width / 2 >= s.paddle.x &&
+            pw.x - pw.width / 2 <= s.paddle.x + s.paddle.width
           ) {
             soundManager.playPowerup();
             arcadeHaptic();
@@ -817,8 +835,10 @@ export const NeonBrickBreaker: React.FC<Props> = ({
               setLives(s.lives);
               soundManager.playCoin();
             } else if (pw.type === 'shield') {
+              s.barrierCharges += 1;
+              s.barrierMaxCharges = Math.max(s.barrierMaxCharges, s.barrierCharges);
               s.barrierFloorActive = true;
-              setBarrierActive(true);
+              setBarrierCharges(s.barrierCharges);
               soundManager.playShieldDeflect();
             }
 
@@ -903,13 +923,20 @@ export const NeonBrickBreaker: React.FC<Props> = ({
         // --- 8. Cyber-Boss Director (Every 5th Wave) ---
         if (s.boss) {
           const b = s.boss;
-          b.x += b.vx;
-          if (b.x <= 25) {
-            b.x = 25;
-            b.vx = Math.abs(b.vx);
-          } else if (b.x + b.width >= CANVAS_WIDTH - 25) {
-            b.x = CANVAS_WIDTH - 25 - b.width;
-            b.vx = -Math.abs(b.vx);
+          // Hold position during the final 0.55s laser lock-on and while firing so the
+          // warning line and lethal beam always originate cleanly from the boss core.
+          const isLockedOnTarget =
+            b.hp > 0 &&
+            (b.laserFiringTimer > 0 || (b.laserWarningTimer > 0 && b.laserWarningTimer <= 0.55));
+          if (!isLockedOnTarget) {
+            b.x += b.vx;
+            if (b.x <= 25) {
+              b.x = 25;
+              b.vx = Math.abs(b.vx);
+            } else if (b.x + b.width >= CANVAS_WIDTH - 25) {
+              b.x = CANVAS_WIDTH - 25 - b.width;
+              b.vx = -Math.abs(b.vx);
+            }
           }
 
           // Update orbiting shield nodes
@@ -918,18 +945,25 @@ export const NeonBrickBreaker: React.FC<Props> = ({
           });
 
           if (b.hp > 0) {
-            // Telegraph Laser Attack
-            b.laserWarningTimer -= dt;
-            if (b.laserWarningTimer <= 0) {
-              b.laserFiringTimer = 1.2; // Fire laser for 1.2s
-              b.laserWarningTimer = 4.5;
-              b.laserX = b.x + b.width / 2;
-              soundManager.playLaser(true);
-              triggerShake(8);
+            // Telegraph Laser Attack: track boss center during warning until lock-on,
+            // then fire on the exact telegraphed column.
+            if (b.laserFiringTimer > 0) {
+              b.laserFiringTimer -= dt;
+            } else {
+              b.laserWarningTimer -= dt;
+              if (b.laserWarningTimer > 0 && b.laserWarningTimer < 1.5) {
+                b.laserX = b.x + b.width / 2;
+              }
+              if (b.laserWarningTimer <= 0) {
+                b.laserX = b.x + b.width / 2;
+                b.laserFiringTimer = 1.2; // Fire laser for 1.2s
+                b.laserWarningTimer = 4.5;
+                soundManager.playLaser(true);
+                triggerShake(8);
+              }
             }
 
             if (b.laserFiringTimer > 0) {
-              b.laserFiringTimer -= dt;
               // Check if player paddle intersects the boss laser beam
               const beamLeft = b.laserX - b.laserWidth / 2;
               const beamRight = b.laserX + b.laserWidth / 2;
@@ -1068,10 +1102,22 @@ export const NeonBrickBreaker: React.FC<Props> = ({
             b.shieldNodes.forEach((node) => {
               const nodeX = b.x + b.width / 2 + Math.cos(node.angle) * node.radius;
               const nodeY = b.y + b.height / 2 + Math.sin(node.angle) * (node.radius * 0.5);
-              const dist = Math.hypot(ball.x - nodeX, ball.y - nodeY);
-              if (dist <= ball.radius + 14 && node.hp > 0) {
+              const dx = ball.x - nodeX;
+              const dy = ball.y - nodeY;
+              const dist = Math.hypot(dx, dy);
+              const minDist = ball.radius + 14;
+              if (dist < minDist && node.hp > 0) {
+                // Separate ball along radial normal so it cannot stay embedded across frames.
+                const nx = dist > 0.001 ? dx / dist : 0;
+                const ny = dist > 0.001 ? dy / dist : -1;
+                ball.x = nodeX + nx * (minDist + 0.5);
+                ball.y = nodeY + ny * (minDist + 0.5);
+                const approach = ball.dx * nx + ball.dy * ny;
+                if (approach < 0) {
+                  ball.dx -= 2 * approach * nx;
+                  ball.dy -= 2 * approach * ny;
+                }
                 node.hp -= ball.isPlasma ? 4 : 2;
-                ball.dy = -ball.dy;
                 soundManager.playBrickHit(true, s.combo);
                 spawnParticles(nodeX, nodeY, node.color, 10);
                 triggerHitStop(25);
@@ -1079,17 +1125,31 @@ export const NeonBrickBreaker: React.FC<Props> = ({
             });
 
             // Boss body test
-            if (
-              ball.x + ball.radius >= b.x &&
-              ball.x - ball.radius <= b.x + b.width &&
-              ball.y + ball.radius >= b.y &&
-              ball.y - ball.radius <= b.y + b.height
-            ) {
+            const overlapLeft = ball.x + ball.radius - b.x;
+            const overlapRight = b.x + b.width - (ball.x - ball.radius);
+            const overlapTop = ball.y + ball.radius - b.y;
+            const overlapBottom = b.y + b.height - (ball.y - ball.radius);
+            if (overlapLeft > 0 && overlapRight > 0 && overlapTop > 0 && overlapBottom > 0) {
+              // Separate ball along shallowest penetration axis before reflecting velocity.
+              const minOverlap = Math.min(overlapLeft, overlapRight, overlapTop, overlapBottom);
+              if (minOverlap === overlapTop) {
+                ball.y = b.y - ball.radius;
+                ball.dy = -Math.abs(ball.dy);
+              } else if (minOverlap === overlapBottom) {
+                ball.y = b.y + b.height + ball.radius;
+                ball.dy = Math.abs(ball.dy);
+              } else if (minOverlap === overlapLeft) {
+                ball.x = b.x - ball.radius;
+                ball.dx = -Math.abs(ball.dx);
+              } else {
+                ball.x = b.x + b.width + ball.radius;
+                ball.dx = Math.abs(ball.dx);
+              }
+
               const dmg = ball.isPlasma ? 8 : 4;
               b.hp = Math.max(0, b.hp - dmg);
               setBossHp({ current: b.hp, max: b.maxHp, name: b.name });
 
-              ball.dy = -ball.dy;
               triggerShake(5);
               triggerHitStop(35);
               soundManager.playBrickHit(true, s.combo);
@@ -1108,16 +1168,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
             const distance = Math.hypot(distX, distY);
 
             if (distance < ball.radius) {
-              // Check Phase / Shield state
-              if (brick.isPhased && !ball.isPlasma) {
-                // Deflects without taking damage
-                ball.dy = -ball.dy;
-                soundManager.playShieldDeflect();
-                spawnParticles(ball.x, ball.y, '#38bdf8', 8);
-                break;
-              }
-
-              // Normal or plasma penetration
+              // Separate ball along shallowest axis for both normal and phased bricks.
               if (!ball.isPlasma) {
                 const overlapLeft = ball.x + ball.radius - brick.x;
                 const overlapRight = brick.x + brick.width - (ball.x - ball.radius);
@@ -1125,11 +1176,27 @@ export const NeonBrickBreaker: React.FC<Props> = ({
                 const overlapBottom = brick.y + brick.height - (ball.y - ball.radius);
                 const minOverlap = Math.min(overlapLeft, overlapRight, overlapTop, overlapBottom);
 
-                if (minOverlap === overlapLeft || minOverlap === overlapRight) {
-                  ball.dx = -ball.dx;
+                if (minOverlap === overlapLeft) {
+                  ball.x = brick.x - ball.radius;
+                  ball.dx = -Math.abs(ball.dx);
+                } else if (minOverlap === overlapRight) {
+                  ball.x = brick.x + brick.width + ball.radius;
+                  ball.dx = Math.abs(ball.dx);
+                } else if (minOverlap === overlapTop) {
+                  ball.y = brick.y - ball.radius;
+                  ball.dy = -Math.abs(ball.dy);
                 } else {
-                  ball.dy = -ball.dy;
+                  ball.y = brick.y + brick.height + ball.radius;
+                  ball.dy = Math.abs(ball.dy);
                 }
+              }
+
+              // Check Phase / Shield state
+              if (brick.isPhased && !ball.isPlasma) {
+                // Deflects without taking damage
+                soundManager.playShieldDeflect();
+                spawnParticles(ball.x, ball.y, '#38bdf8', 8);
+                break;
               }
 
               brick.currentHits++;
@@ -1146,16 +1213,23 @@ export const NeonBrickBreaker: React.FC<Props> = ({
 
           // Ball fell out of bounds (Bottom)
           if (ball.y - ball.radius > CANVAS_HEIGHT) {
-            // Check Emergency Barrier Floor
-            if (s.barrierFloorActive) {
-              s.barrierFloorActive = false;
-              setBarrierActive(false);
+            // Check Emergency Barrier Floor (one save per remaining charge)
+            if (s.barrierCharges > 0 && s.barrierFloorActive) {
+              s.barrierCharges -= 1;
+              if (s.barrierCharges <= 0) {
+                s.barrierCharges = 0;
+                s.barrierFloorActive = false;
+              }
+              setBarrierCharges(s.barrierCharges);
               ball.y = CANVAS_HEIGHT - 35;
               ball.dy = -Math.abs(ball.dy);
               soundManager.playShieldDeflect();
               triggerShake(7);
               addShockwave(ball.x, CANVAS_HEIGHT - 10, '#39ff14', 120);
-              addFloatingText('EMERGENCY BARRIER TRIGGERED!', CANVAS_WIDTH / 2, CANVAS_HEIGHT - 60, '#39ff14');
+              const barrierLabel = s.barrierCharges > 0
+                ? `EMERGENCY BARRIER! ${s.barrierCharges} CHARGE${s.barrierCharges > 1 ? 'S' : ''} LEFT`
+                : 'EMERGENCY BARRIER TRIGGERED!';
+              addFloatingText(barrierLabel, CANVAS_WIDTH / 2, CANVAS_HEIGHT - 60, '#39ff14');
             } else {
               s.balls.splice(i, 1);
             }
@@ -1438,6 +1512,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
 
       // --- RENDERING PIPELINE ---
       ctx.save();
+      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
       // Camera Shake
@@ -1820,7 +1895,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
 
         {/* 1. Boss HP Bar (If Boss Active) */}
         {bossHp && (
-          <div className="absolute top-2 left-6 right-6 z-20 pointer-events-none font-pixel">
+          <div className="boss-hud absolute top-2 left-6 right-6 z-20 pointer-events-none font-pixel">
             <div className="flex items-center justify-between text-[10px] text-neon-pink mb-1">
               <span className="flex items-center gap-1.5 animate-pulse">
                 <AlertTriangle className="w-3.5 h-3.5" /> {bossHp.name}
@@ -1829,7 +1904,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
                 {bossHp.current} / {bossHp.max} HP
               </span>
             </div>
-            <div className="h-3 w-full bg-black/80 rounded-full border border-neon-pink/60 p-0.5 overflow-hidden shadow-neon-pink">
+            <div className="boss-hp-bar h-3 w-full bg-black/80 rounded-full border border-neon-pink/60 p-0.5 overflow-hidden shadow-neon-pink">
               <div
                 style={{ width: `${(bossHp.current / bossHp.max) * 100}%` }}
                 className="h-full bg-gradient-to-r from-neon-pink via-neon-orange to-neon-yellow rounded-full transition-all duration-150 shadow-[0_0_8px_#ff007f]"
@@ -1888,7 +1963,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
             </div>
 
             <div className="hud-wave bg-black/60 backdrop-blur-sm px-2.5 py-1.5 rounded-lg border border-neon-cyan/40 shadow-neon-cyan text-neon-cyan text-[10px]">
-              W{wave} • {waveBanner?.landmarkLabel || 'ANGKOR'}
+              W{wave}<span className="hud-landmark"> • {waveBanner?.landmarkLabel || 'ANGKOR'}</span>
             </div>
           </div>
         </div>
@@ -1926,10 +2001,10 @@ export const NeonBrickBreaker: React.FC<Props> = ({
               <span>SLOW {activePowerUps.slowMotion}s</span>
             </div>
           )}
-          {barrierActive && (
+          {barrierCharges > 0 && (
             <div className="flex items-center gap-1 bg-neon-green/20 border border-neon-green text-neon-green px-2 py-0.5 rounded text-[10px] font-pixel">
               <Shield className="w-3 h-3" />
-              <span>BARRIER ACTIVE</span>
+              <span>BARRIER {barrierCharges > 1 ? `x${barrierCharges}` : 'ACTIVE'}</span>
             </div>
           )}
         </div>
@@ -1959,7 +2034,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
               </h2>
               <p className="text-[10px] text-neon-pink font-mono mb-3">{waveBanner?.subtitle}</p>
               <p className="text-xs text-slate-300 font-mono mb-4 leading-relaxed">
-                Tap the field, press A / <span className="text-neon-pink font-bold">FIRE</span>, or press{' '}
+                Tap the field, press A / <span className="text-neon-pink font-bold">SHOOT</span>, or press{' '}
                 <span className="text-neon-pink font-bold">SPACE</span> to launch!
               </p>
               <div className="text-[11px] font-pixel text-neon-green animate-pulse">

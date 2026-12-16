@@ -201,3 +201,192 @@ test('Angkor Wat wave generates temple relics whose destruction triggers Angkor 
   assert.equal(s.relicsAwakened, 1);
   assert.ok(s.overdriveMeter >= 22, 'Temple Relic awards normal +18 Angkor Blessing overdrive charge');
 });
+
+test('boss laser telegraph tracks center, locks position for final 0.55s, and fires on the exact telegraphed column', () => {
+  const game = createGame(), s = game.state;
+  s.gameState = 'PLAYING';
+  s.wave = 5;
+  s.bricks = [];
+  s.boss = game.boss();
+  s.boss.x = 120;
+  s.boss.vx = 2;
+  s.boss.laserWarningTimer = 1.0;
+  s.boss.laserFiringTimer = 0;
+  s.boss.attackCooldown = 99;
+  s.paddle.x = 500; // Keep paddle safely away from beam
+
+  // Step while tracking (> 0.55s): boss moves and laserX tracks boss center.
+  for (let i = 0; i < 20; i++) game.step();
+  assert.ok(s.boss.x > 120, 'boss still moves before lock-on window');
+  assert.equal(s.boss.laserX, s.boss.x + s.boss.width / 2, 'warning tracks boss center');
+
+  // Enter lock-on window (<= 0.55s): boss stops moving and holds locked column until fire.
+  for (let i = 0; i < 10; i++) game.step();
+  const lockedX = s.boss.x;
+  const lockedLaserX = s.boss.laserX;
+  assert.equal(lockedLaserX, lockedX + s.boss.width / 2);
+
+  // Advance through the rest of lock-on and into firing.
+  for (let i = 0; i < 40; i++) game.step();
+  assert.ok(s.boss.laserFiringTimer > 0, 'boss beam is firing');
+  assert.equal(s.boss.x, lockedX, 'boss stays locked during lock-on and beam fire');
+  assert.equal(s.boss.laserX, lockedLaserX, 'lethal beam matches telegraphed column');
+});
+
+test('Emergency Barrier upgrade tiers grant 1 charge per tier plus chassis bonus and shield pickups add charges', () => {
+  const game = createGame();
+  game.progression.addShards(5000);
+  game.progression.upgradeTier('emergencyBarrier');
+  game.progression.upgradeTier('emergencyBarrier');
+  game.progression.upgradeTier('emergencyBarrier'); // LV 3
+  game.progression.unlockChassis('garuda'); // hasBarrierShield: true (+1 bonus)
+
+  game.action('restart');
+  const s = game.state;
+  assert.equal(s.barrierCharges, 4, 'LV 3 barrier + Garuda chassis yields 4 charges');
+  assert.equal(s.barrierFloorActive, true);
+
+  s.gameState = 'PLAYING';
+  s.boss = null;
+  // Drop ball 4 times: each should bounce and consume 1 charge without losing a life.
+  for (let expectedLeft = 3; expectedLeft >= 0; expectedLeft--) {
+    s.balls = [{ id: `b-${expectedLeft}`, x: 320, y: 730, dx: 0, dy: 5, speed: 5, radius: 7, color: '#fff', attachedToPaddle: false, trail: [] }];
+    game.step();
+    assert.equal(s.barrierCharges, expectedLeft);
+    assert.equal(s.lives, 4, 'barrier save preserves lives');
+  }
+  assert.equal(s.barrierFloorActive, false, 'floor deactivates once charges hit 0');
+
+  // Catching a shield power-up grants +1 charge and re-enables the barrier floor.
+  s.powerUps = [{ id: 'pw-shield', x: s.paddle.x + s.paddle.width / 2, y: s.paddle.y, width: 30, height: 18, speedY: 0, type: 'shield', color: '#38bdf8' }];
+  game.step();
+  assert.equal(s.barrierCharges, 1);
+  assert.equal(s.barrierFloorActive, true);
+});
+
+test('boss body, shield nodes, and phased bricks separate the ball cleanly without multi-frame trapping', () => {
+  const game = createGame(), s = game.state;
+  s.gameState = 'PLAYING';
+  s.wave = 5;
+  s.boss = game.boss();
+  s.boss.vx = 0;
+  s.boss.attackCooldown = 99;
+  s.boss.laserWarningTimer = 99;
+  const startHp = s.boss.hp;
+
+  // Hit boss from the left side moving right into its hitbox.
+  s.balls = [{
+    id: 'side-boss', x: s.boss.x - 2, y: s.boss.y + s.boss.height / 2,
+    dx: 4, dy: 0, speed: 4, radius: 7, color: '#fff', attachedToPaddle: false, trail: [],
+  }];
+  game.step();
+  assert.equal(s.boss.hp, startHp - 4, 'boss takes single hit');
+  assert.ok(s.balls[0].x <= s.boss.x - s.balls[0].radius, 'ball separated outside boss left edge');
+  assert.ok(s.balls[0].dx < 0, 'ball bounced away horizontally');
+
+  // Reset hit-stop from boss impact before testing phased brick separation.
+  s.hitStopTimer = 0;
+  s.boss = null;
+  s.bricks = [{
+    id: 'phased-1', x: 300, y: 300, width: 50, height: 22, type: 'phase',
+    hitsRequired: 1, currentHits: 0, color: '#38bdf8', glowColor: '#38bdf8', scoreValue: 350,
+    isPhased: true, phaseTimer: 0,
+  }];
+  s.balls = [{
+    id: 'side-phase', x: 296, y: 311, dx: 4, dy: 0, speed: 4, radius: 7,
+    color: '#fff', attachedToPaddle: false, trail: [],
+  }];
+  game.step();
+  assert.equal(s.bricks[0].currentHits, 0, 'phased brick takes no damage');
+  assert.ok(s.balls[0].x <= 300 - s.balls[0].radius, 'ball separated outside phased brick');
+  assert.ok(s.balls[0].dx < 0, 'ball bounced horizontally off phased brick side');
+});
+
+test('power-up catch hitbox is centered on pw.x and matches rendered capsule bounds', () => {
+  const game = createGame(), s = game.state;
+  s.gameState = 'PLAYING';
+  s.paddle.x = 200;
+  s.paddle.width = 110; // paddle spans [200, 310]
+  s.bricks = [{ id: 'keep-playing', x: 50, y: 120, width: 40, height: 20, type: 'normal', hitsRequired: 1, currentHits: 0, color: '#fff', glowColor: '#fff', scoreValue: 100 }];
+  s.balls = [{ id: 'keep-alive', x: 320, y: 400, dx: 0, dy: -2, speed: 2, radius: 7, color: '#fff', attachedToPaddle: false, trail: [] }];
+
+  // Capsule centered at 330 (rendered [315, 345]) is outside paddle [200, 310] — must NOT catch.
+  // Dist from paddle center (255) to 330 is 75 > magnetRadius (60), so no magnet pull.
+  s.powerUps = [{ id: 'miss', x: 330, y: s.paddle.y, width: 30, height: 18, speedY: 0, type: 'widePaddle', color: '#39ff14' }];
+  game.step();
+  assert.equal(s.powerUps.length, 1, 'capsule outside right paddle edge is not caught');
+
+  // Capsule centered at 190 (rendered [175, 205]) overlaps paddle left edge (200) — MUST catch!
+  // Dist from paddle center (255) to 190 is 65 > magnetRadius (60), so catch is purely from centered hitbox.
+  s.powerUps = [{ id: 'hit-left', x: 190, y: s.paddle.y, width: 30, height: 18, speedY: 0, type: 'widePaddle', color: '#39ff14' }];
+  game.step();
+  assert.equal(s.powerUps.length, 0, 'capsule overlapping left edge via centered half-width is caught');
+  assert.ok(s.powerUpTimers.widePaddle > 0, 'widePaddle buff activated');
+});
+
+test('wave formations, gold carriers, and bosses maintain top HUD clearance', () => {
+  const game = createGame(), s = game.state;
+  const minWave1Y = Math.min(...s.bricks.map(b => b.y));
+  assert.ok(minWave1Y >= 100, `Wave 1 bricks start at y=${minWave1Y} (>= 100) below HUD`);
+
+  // Check Boss wave clearance
+  const boss = game.boss();
+  assert.ok(boss.y >= 185, `Wave 5 boss spawns at y=${boss.y} (>= 185) below Boss HP bar & HUD`);
+});
+
+test('Space key launches/fires instead of re-clicking focused cabinet buttons while active', () => {
+  const listeners = {};
+  const dispatched = [];
+  const react = {
+    useRef: value => ({ current: value }),
+    useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
+    useCallback: fn => fn,
+    useEffect: fn => fn(),
+  };
+  const code = ts.transpileModule(fs.readFileSync(path.resolve('src/hooks/useArcadeInput.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  class FakeHTMLElement {
+    constructor(tag) { this.tag = tag; }
+    closest(sel) { return sel.split(',').some(s => s.trim() === this.tag) ? this : null; }
+  }
+  const exports = {};
+  vm.runInNewContext(code, {
+    exports,
+    HTMLElement: FakeHTMLElement,
+    matchMedia: () => ({ matches: false }),
+    window: {
+      addEventListener: (type, fn) => { listeners[type] = fn; },
+      removeEventListener: () => {},
+    },
+    document: { hidden: false, addEventListener: () => {}, removeEventListener: () => {} },
+    require: name => {
+      if (name === 'react') return { __esModule: true, default: react, ...react };
+      if (name.endsWith('/haptics')) return { arcadeHaptic() {} };
+      throw new Error(`unexpected require: ${name}`);
+    },
+  }, { filename: 'useArcadeInput.ts' });
+
+  exports.useArcadeInput({
+    enabled: true,
+    onAction: a => dispatched.push(a),
+    onInterrupt: () => {},
+  });
+
+  const buttonTarget = new FakeHTMLElement('button');
+  let downPrevented = false;
+  let upPrevented = false;
+  listeners.keydown({ code: 'Space', repeat: false, target: buttonTarget, preventDefault() { downPrevented = true; } });
+  listeners.keyup({ code: 'Space', target: buttonTarget, preventDefault() { upPrevented = true; } });
+  assert.equal(downPrevented, true, 'Space keydown prevents native button click');
+  assert.equal(upPrevented, true, 'Space keyup prevents native button activation');
+  assert.deepEqual(dispatched, ['fire'], 'Space triggers gameplay fire instead of focused RESET/PAUSE button');
+
+  const inputTarget = new FakeHTMLElement('input');
+  let inputDownPrevented = false;
+  let inputUpPrevented = false;
+  listeners.keydown({ code: 'Space', repeat: false, target: inputTarget, preventDefault() { inputDownPrevented = true; } });
+  listeners.keyup({ code: 'Space', target: inputTarget, preventDefault() { inputUpPrevented = true; } });
+  assert.equal(inputDownPrevented, false, 'text inputs retain normal Space behavior');
+  assert.equal(inputUpPrevented, false, 'text inputs retain normal Space keyup');
+});

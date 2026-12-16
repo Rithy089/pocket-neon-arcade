@@ -10,7 +10,7 @@ export function ArcadeControls({ input, disabled, overdrive, active, playing }: 
       <div className="control-hints">
         <span className="status-dot" />
         {input.mode === 'touch' ? 'DRAG TO MOVE / HOLD A TO SHOOT / SWIPE UP FOR OVERDRIVE' :
-          <span><kbd>A D</kbd> / <kbd>← →</kbd> Move <kbd>SPACE</kbd> Shoot <kbd>SHIFT</kbd> Overdrive <kbd>ESC</kbd> Pause</span>}
+          <span><kbd>A D</kbd> / <kbd>← →</kbd> or Mouse Move <kbd>SPACE</kbd> Shoot <kbd>SHIFT</kbd> Overdrive <kbd>ESC</kbd> Pause <kbd>R</kbd> Restart</span>}
       </div>
       <div className="control-row">
         <div className="thumbstick-wrap">

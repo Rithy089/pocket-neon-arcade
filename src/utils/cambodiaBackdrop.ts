@@ -605,10 +605,11 @@ export function drawAngkorGuardianBoss(
 
     ctx.fillStyle = 'rgba(255, 235, 140, 0.85)';
     ctx.fillRect(b.laserX - b.laserWidth * 0.2, b.y + b.height, b.laserWidth * 0.4, canvasHeight);
-  } else if (b.laserWarningTimer < 1.5) {
-    ctx.strokeStyle = 'rgba(255, 200, 64, 0.55)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([8, 8]);
+  } else if (b.laserWarningTimer > 0 && b.laserWarningTimer < 1.5) {
+    const locked = b.laserWarningTimer <= 0.55;
+    ctx.strokeStyle = locked ? 'rgba(255, 30, 66, 0.9)' : 'rgba(255, 200, 64, 0.55)';
+    ctx.lineWidth = locked ? 3.5 : 2;
+    ctx.setLineDash(locked ? [10, 5] : [8, 8]);
     ctx.beginPath();
     ctx.moveTo(b.laserX, b.y + b.height);
     ctx.lineTo(b.laserX, canvasHeight);

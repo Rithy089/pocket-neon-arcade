@@ -75,8 +75,9 @@ export function useArcadeInput(options: {
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (!optionsRef.current.enabled || target?.closest('input, textarea, select, [contenteditable=true]')) return;
       if (!directions[event.code] && !actions[event.code]) return;
-      // A focused UI button keeps its native Space activation.
-      if (event.code === 'Space' && target?.closest('button')) return;
+      // Space is reserved for gameplay while the cabinet is active, even if a
+      // mouse/touch click left focus on a control button. Enter still activates
+      // focused buttons normally for keyboard-only navigation.
       event.preventDefault();
       setMode('keyboard');
       state.current.pointerX = null;
@@ -84,7 +85,15 @@ export function useArcadeInput(options: {
       updateKeys();
       if (actions[event.code] && !event.repeat) dispatch(actions[event.code]);
     };
-    const up = (event: KeyboardEvent) => { keys.current.delete(event.code); updateKeys(); };
+    const up = (event: KeyboardEvent) => {
+      // Suppress native Space activation on focused buttons so it cannot re-click
+      // RESET/PAUSE after the matching keydown was consumed as gameplay fire.
+      if (event.code === 'Space' && optionsRef.current.enabled) {
+        const target = event.target instanceof HTMLElement ? event.target : null;
+        if (!target?.closest('input, textarea, select, [contenteditable=true]')) event.preventDefault();
+      }
+      keys.current.delete(event.code); updateKeys();
+    };
     const interrupt = () => { reset(); optionsRef.current.onInterrupt(); };
     const visibility = () => { if (document.hidden) interrupt(); };
     window.addEventListener('keydown', down);

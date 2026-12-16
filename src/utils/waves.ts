@@ -109,7 +109,9 @@ export function getWaveLandmark(wave: number): CambodiaLandmarkId {
   return getWaveTitle(wave).landmarkId;
 }
 
-export function generateBricksForWave(wave: number, canvasWidth: number, topOffset = 85): Brick[] {
+export const BOSS_WAVE_TOP_OFFSET = 190;
+
+export function generateBricksForWave(wave: number, canvasWidth: number, topOffset = 100): Brick[] {
   const bricks: Brick[] = [];
 
   // Wave 5, 10, etc. are Boss waves: Khmer temple gateway pillars flank the Guardian Boss
@@ -371,7 +373,8 @@ export function generateBricksForWave(wave: number, canvasWidth: number, topOffs
     bricks.push({
       id: `gold-carrier-${wave}-${Date.now()}`,
       x: arenaMargin + 20,
-      y: marginTop - 28,
+      // Patrol below the brick formation so the HUD never hides the carrier.
+      y: marginTop + rows * (brickHeight + padding) + 6,
       width: carrierWidth,
       height: carrierHeight,
       type: 'goldCarrier',
@@ -390,14 +393,14 @@ export function generateBricksForWave(wave: number, canvasWidth: number, topOffs
   return bricks;
 }
 
-export function createBossForWave(wave: number, canvasWidth: number): BossEntity {
+export function createBossForWave(wave: number, canvasWidth: number, topOffset = BOSS_WAVE_TOP_OFFSET): BossEntity {
   const bossNum = Math.floor(wave / 5);
   const baseHp = 120 + bossNum * 40;
 
   const width = 160;
   const height = 65;
   const x = (canvasWidth - width) / 2;
-  const y = 80;
+  const y = topOffset - 5;
 
   // 3 orbiting sacred relic shield nodes
   const shieldNodes = [
