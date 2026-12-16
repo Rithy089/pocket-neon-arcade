@@ -51,7 +51,7 @@ export function ArcadeCabinet(props: Props) {
           <button onClick={props.onOpenAchievements}><Award /><span>Achievements<small>TEMPLE RELICS &amp; SKYLINE GOALS</small></span><ArrowUpRight /></button>
           <button onClick={props.onOpenPalettes}><Palette /><span>Neon palettes<small>{theme.name.toUpperCase()}</small></span><ArrowUpRight /></button>
         </nav>
-        <div className="session-tip"><span>KHMER TIP / 01</span><p>Break golden Sacred Temple Relics (✦) to trigger Angkor Blessing for +18% Overdrive charge and bonus coins.</p></div>
+        <div className="session-tip"><span>KHMER TIP / 01</span><p>✦ Temple Relics grant +18% Overdrive and bonus coins. Pause for a Field Guide to bricks and power-ups.</p></div>
       </aside>
       <section className="cabinet" aria-label="Neon Brick Breaker arcade cabinet">
         <div className="cabinet-title"><span><span className="status-dot" /> PLAYER ONE</span><span>FREE PLAY <Gamepad2 size={14} /></span></div>

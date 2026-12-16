@@ -8,9 +8,12 @@ const ts = require('typescript');
 /** Execute the real frame/collision loop; only React, Canvas drawing and audio are mocked. */
 function createGame() {
   const refs = [], effects = [], uiUpdates = [];
+  const sounds = [], walletUpdates = [], aimDots = [];
   const frames = new Map(), cleanups = [], storage = new Map(), cache = new Map();
   let now = 0, nextFrame = 0, inputOptions;
-  const context = new Proxy({}, { get: (target, key) => target[key] ?? (() => {}) });
+  const context = new Proxy({
+    arc(x, y, radius) { if (radius === 2.6 && y > 550) aimDots.push({ x, y }); },
+  }, { get: (target, key) => target[key] ?? (() => {}) });
   const canvas = { getContext: () => context };
   const react = {
     useRef: value => { const ref = { current: refs.length === 0 ? canvas : value }; refs.push(ref); return ref; },
@@ -39,7 +42,7 @@ function createGame() {
       localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
       require: name => {
         if (name in modules) return modules[name];
-        if (name.endsWith('/audio')) return { soundManager: new Proxy({}, { get: () => () => {} }) };
+        if (name.endsWith('/audio')) return { soundManager: new Proxy({}, { get: (_, fn) => (...args) => sounds.push([fn, ...args]) }) };
         if (name.endsWith('/haptics')) return { arcadeHaptic() {} };
         if (name.endsWith('/useArcadeInput')) return { useArcadeInput: options => { inputOptions = options; return input; } };
         const base = path.resolve(path.dirname(filename), name);
@@ -54,7 +57,7 @@ function createGame() {
   const scores = [];
   NeonBrickBreaker({
     settings: progression.getData().settings, isObscured: false,
-    onScoreUpdate: score => scores.push(score), onHighScoreUpdate() {}, onShardsUpdate() {},
+    onScoreUpdate: score => scores.push(score), onHighScoreUpdate() {}, onShardsUpdate: amount => walletUpdates.push(amount),
     onOpenShop() {}, onOpenLeaderboard() {}, onTriggerAchievementToast() {},
   });
   effects.forEach(effect => { const cleanup = effect(); if (typeof cleanup === 'function') cleanups.push(cleanup); });
@@ -62,9 +65,11 @@ function createGame() {
   const obscured = refs.find(ref => typeof ref.current === 'boolean');
   return {
     state, storage, progression, document, obscured, scores, uiUpdates,
+    controls: input.state.current, sounds, walletUpdates, aimDots,
     boss: () => createBossForWave(5, 640),
     action: action => inputOptions.onAction(action),
     step(ms = 1000 / 60) {
+      aimDots.length = 0;
       now += ms;
       const scheduled = [...frames.values()]; frames.clear();
       assert.equal(scheduled.length, 1, 'exactly one frame must be scheduled');
@@ -74,6 +79,141 @@ function createGame() {
     frameCount: () => frames.size,
   };
 }
+
+test('Overdrive ends on next wave, restart and life loss, restoring the correct music and HUD', () => {
+  const game = createGame(), s = game.state;
+  function activate() {
+    game.action('fire');
+    s.overdriveMeter = 100;
+    game.action('overdrive');
+    assert.ok(s.isOverdriveActive && s.overdriveTimer > 0 && s.balls[0].isPlasma);
+  }
+  function assertReady(intensity) {
+    assert.equal(s.gameState, 'READY');
+    assert.equal(s.overdriveTimer, 0);
+    assert.equal(s.isOverdriveActive, false);
+    assert.equal(s.balls[0].isPlasma, false);
+    assert.equal(game.uiUpdates.filter(value => value?.overdrive !== undefined).at(-1).overdrive, 0);
+    assert.deepEqual(game.sounds.filter(([key]) => key === 'setBgmIntensity').at(-1), ['setBgmIntensity', intensity]);
+  }
+  activate();
+  s.bricks = [];
+  game.step();
+  assert.equal(s.gameState, 'WAVE_TRANSITION');
+  for (let i = 0; i < 125; i++) game.step();
+  assert.equal(s.wave, 2);
+  assertReady('normal');
+  activate();
+  game.action('restart');
+  assert.equal(s.wave, 1);
+  assertReady('normal');
+  activate();
+  s.balls = [];
+  game.step();
+  assertReady('normal');
+  s.wave = 5;
+  s.boss = game.boss();
+  activate();
+  s.boss.laserX = s.paddle.x + 10;
+  s.boss.laserFiringTimer = 1;
+  game.step();
+  assertReady('boss');
+});
+
+test('READY tracks axes and pointer, keeps the ball attached and launches along its drawn dots', () => {
+  const game = createGame(), s = game.state, ball = s.balls[0];
+  const initialX = s.paddle.x;
+  game.controls.x = -1;
+  game.controls.firing = true; // Held fire from the preceding wave cannot launch the next one.
+  for (let i = 0; i < 8; i++) game.step();
+  assert.ok(s.paddle.x < initialX);
+  assert.equal(ball.x, s.paddle.x + s.paddle.width / 2);
+  assert.equal(ball.y, s.paddle.y - ball.radius - 2);
+  const leftDx = ball.dx;
+  game.controls.x = 0;
+  game.controls.pointerX = 1;
+  for (let i = 0; i < 8; i++) game.step();
+  assert.equal(s.paddle.x + s.paddle.width, 640 - 12);
+  assert.equal(s.gameState, 'READY');
+  assert.equal(ball.attachedToPaddle, true);
+  assert.equal(ball.x, s.paddle.x + s.paddle.width / 2);
+  assert.notEqual(ball.dx, leftDx);
+  assert.ok(game.aimDots.length >= 5);
+  const { x, y, dx, dy } = ball;
+  assert.ok(dy < 0 && Math.abs(Math.hypot(dx, dy) - ball.speed) < 1e-9);
+  for (const dot of game.aimDots) {
+    assert.ok(dot.y < y && Math.abs((dot.x - x) * dy - (dot.y - y) * dx) < 1e-8);
+  }
+  game.action('fire');
+  game.step();
+  assert.equal(s.gameState, 'PLAYING');
+  assert.equal(ball.attachedToPaddle, false);
+  assert.equal(ball.x, x + dx);
+  assert.equal(ball.y, y + dy);
+  assert.equal(game.aimDots.length, 0);
+});
+
+test('wall, ceiling, shield node, Guardian, normal and phased brick rebounds keep speed and minimum vertical travel', () => {
+  const game = createGame(), s = game.state;
+  game.action('fire');
+  function check(x, y, dx, dy, signY, signX) {
+    s.hitStopTimer = 0;
+    const ball = { x, y, dx, dy, speed: Math.hypot(dx, dy), radius: 7, trail: [], color: '#fff' };
+    s.balls = [ball];
+    game.step();
+    assert.equal(Math.sign(ball.dx), signX);
+    assert.equal(Math.sign(ball.dy), signY);
+    assert.equal(Math.abs(ball.dy), Math.max(1.4, ball.speed * 0.22));
+    assert.ok(Math.abs(Math.hypot(ball.dx, ball.dy) - ball.speed) < 1e-9);
+  }
+  check(20, 440, -10, -0.1, -1, 1);
+  check(250, 19, 6, -0.05, 1, 1);
+  s.bricks = [{ id: 'target', type: 'armored', hitsRequired: 3, currentHits: 0, x: 250, y: 400, width: 50, height: 24 }];
+  check(240, 412, 6, 0.1, 1, -1);
+  s.bricks[0].isPhased = true;
+  check(240, 412, 6, -0.1, -1, -1);
+  check(265, 396, 6, 0, -1, 1);
+  s.boss = game.boss();
+  s.boss.vx = 0;
+  s.boss.shieldNodes[0].angle = -1.5 / 60;
+  check(438, 217.5, -6, 0, 1, 1);
+  assert.equal(s.boss.shieldNodes[0].hp, 10);
+  s.boss.shieldNodes = [];
+  check(230, 220, 6, 0, 1, -1);
+});
+
+test('final life deposits the Run Bonus once, separately from caught coins, and restart allows a new award', () => {
+  const game = createGame(), s = game.state;
+  const startingBalance = game.progression.getData().shards;
+  game.action('fire');
+  s.score = 12999; s.wave = 3; s.maxCombo = 14; s.lives = 1;
+  s.shards = [{ x: 320, y: s.paddle.y, vx: 0, vy: 0, value: 2 }];
+  s.bossHazards = [1, 2].map(id => ({ id, x: 320, y: s.paddle.y, radius: 9, vx: 0, vy: 0, color: '#fff' }));
+  s.balls = [];
+  for (let i = 0; i < 30; i++) game.step();
+  assert.equal(s.gameState, 'GAMEOVER');
+  assert.equal(s.runShards, 2);
+  const total = startingBalance + 2 + 12 + 10 + 6;
+  assert.deepEqual(game.walletUpdates, [startingBalance + 2, total]);
+  assert.equal(JSON.parse(game.storage.get('pocket_neon_save_v2')).shards, total);
+  assert.ok(game.uiUpdates.some(value => value?.bonus === 28 && value.maxCombo === 14));
+  game.action('restart');
+  game.action('fire');
+  s.lives = 1; s.score = 1000; s.balls = [];
+  game.step();
+  assert.equal(game.progression.getData().shards, total + 1);
+});
+
+test('combo sounds play once at each milestone through 25x', () => {
+  const game = createGame(), s = game.state;
+  game.action('fire');
+  s.bricks = Array.from({ length: 30 }, (_, id) => ({
+    id, x: 100, y: 110, width: 50, height: 20, type: 'normal', hitsRequired: 1, currentHits: 0, scoreValue: 100,
+  }));
+  s.lasers = s.bricks.map(({ id }) => ({ id, x: 120, y: 120, speedY: 0 }));
+  game.step();
+  assert.deepEqual(game.sounds.filter(([key]) => key === 'playCombo').map(([, count]) => count), [5, 10, 15, 20, 25]);
+});
 
 test('boss defeat advances an empty escort arena and includes the full bonus in the saved high score', () => {
   const game = createGame(), s = game.state;
@@ -334,7 +474,7 @@ test('wave formations, gold carriers, and bosses maintain top HUD clearance', ()
   assert.ok(boss.y >= 185, `Wave 5 boss spawns at y=${boss.y} (>= 185) below Boss HP bar & HUD`);
 });
 
-test('Space key launches/fires instead of re-clicking focused cabinet buttons while active', () => {
+function createInput(isReady = () => false) {
   const listeners = {};
   const dispatched = [];
   const react = {
@@ -354,6 +494,7 @@ test('Space key launches/fires instead of re-clicking focused cabinet buttons wh
   vm.runInNewContext(code, {
     exports,
     HTMLElement: FakeHTMLElement,
+    performance: { now: () => 0 },
     matchMedia: () => ({ matches: false }),
     window: {
       addEventListener: (type, fn) => { listeners[type] = fn; },
@@ -367,11 +508,42 @@ test('Space key launches/fires instead of re-clicking focused cabinet buttons wh
     },
   }, { filename: 'useArcadeInput.ts' });
 
-  exports.useArcadeInput({
+  const input = exports.useArcadeInput({
     enabled: true,
+    isReady,
     onAction: a => dispatched.push(a),
     onInterrupt: () => {},
   });
+  return { input, listeners, dispatched, FakeHTMLElement };
+}
+
+test('READY touch drags aim without firing, taps launch on release, and gameplay touches fire immediately', () => {
+  let ready = true;
+  const { input, dispatched } = createInput(() => ready);
+  const target = {
+    getBoundingClientRect: () => ({ left: 0, width: 320 }),
+    setPointerCapture() {}, hasPointerCapture: () => true, releasePointerCapture() {},
+  };
+  const touch = x => ({ currentTarget: target, pointerType: 'touch', pointerId: 1, clientX: x, clientY: 200, preventDefault() {} });
+  const canvas = input.canvasProps;
+  canvas.onPointerDown(touch(100));
+  canvas.onPointerMove(touch(240));
+  assert.equal(input.state.current.pointerX, 0.75);
+  canvas.onPointerUp(touch(240));
+  assert.deepEqual(dispatched, []);
+  canvas.onPointerDown(touch(200));
+  assert.equal(input.state.current.pointerX, null);
+  assert.deepEqual(dispatched, []);
+  canvas.onPointerUp(touch(201));
+  assert.deepEqual(dispatched, ['fire']);
+  ready = false;
+  canvas.onPointerDown(touch(80));
+  assert.deepEqual(dispatched, ['fire', 'fire']);
+  assert.equal(input.state.current.pointerX, 0.25);
+});
+
+test('Space key launches/fires instead of re-clicking focused cabinet buttons while active', () => {
+  const { listeners, dispatched, FakeHTMLElement } = createInput();
 
   const buttonTarget = new FakeHTMLElement('button');
   let downPrevented = false;

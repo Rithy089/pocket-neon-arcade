@@ -1,9 +1,10 @@
-import { Pause, RotateCcw } from 'lucide-react';
+import { Pause, Play, RotateCcw } from 'lucide-react';
+import type { GameState } from '../types/game';
 import type { CSSProperties } from 'react';
 import type { ArcadeInput } from '../hooks/useArcadeInput';
 
-export function ArcadeControls({ input, disabled, overdrive, active, playing }: {
-  input: ArcadeInput; disabled: boolean; overdrive: number; active: boolean; playing: boolean;
+export function ArcadeControls({ input, disabled, overdrive, active, gameState }: {
+  input: ArcadeInput; disabled: boolean; overdrive: number; active: boolean; gameState: GameState;
 }) {
   return (
     <section className="control-deck" aria-label="Arcade controls">
@@ -23,11 +24,13 @@ export function ArcadeControls({ input, disabled, overdrive, active, playing }: 
         <div className="deck-center"><span>NEON BRICK BREAKER</span><small>ONE MORE WAVE.</small></div>
         <div className="action-cluster">
           <div><button {...input.fireProps} disabled={disabled} className="arcade-button action-a" aria-label="A: Launch or shoot">A</button><span className="control-caption">SHOOT</span></div>
-          <div><button disabled={disabled || !playing || (overdrive < 100 && !active)} {...input.actionProps('overdrive')}
+          <div><button disabled={disabled || gameState !== 'PLAYING' || (overdrive < 100 && !active)} {...input.actionProps('overdrive')}
             className={`arcade-button action-b ${overdrive >= 100 ? 'charged' : ''}`} aria-label="B: Activate Overdrive"
             style={{ '--charge': `${overdrive}%` } as CSSProperties}>B</button><span className="control-caption">{active ? 'HYPER' : `${Math.round(overdrive)}%`}</span></div>
           <div className="system-buttons">
-            <button disabled={disabled} onClick={() => input.dispatch('pause')} aria-label="Pause or resume"><Pause size={13} /> PAUSE</button>
+            <button disabled={disabled || gameState === 'READY' || gameState === 'GAMEOVER'} onClick={() => input.dispatch('pause')}>
+              {gameState === 'PAUSED' ? <><Play size={13} /> RESUME</> : <><Pause size={13} /> PAUSE</>}
+            </button>
             <button disabled={disabled} onClick={() => input.dispatch('restart')} aria-label="Restart run"><RotateCcw size={13} /> RESET</button>
           </div>
         </div>

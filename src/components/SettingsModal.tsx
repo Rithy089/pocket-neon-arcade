@@ -43,7 +43,11 @@ export const SettingsModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
+    <div
+      data-arcade-modal="true"
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-fadeIn"
+    >
       <div className="relative w-full max-w-md bg-[#0a0c1a] border-2 border-neon-cyan rounded-2xl shadow-[0_0_40px_rgba(0,240,255,0.3)] p-5 text-slate-100 font-pixel">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800">
@@ -54,6 +58,7 @@ export const SettingsModal: React.FC<Props> = ({
 
           <button
             onClick={onClose}
+            aria-label="Close settings"
             className="p-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-400 hover:text-white transition-colors"
           >
             <X className="w-5 h-5" />
@@ -63,10 +68,46 @@ export const SettingsModal: React.FC<Props> = ({
         {/* Settings List */}
         <div className="mt-4 space-y-3 font-mono">
           <div className="p-3 bg-black/50 border border-slate-800 rounded-xl flex items-center justify-between">
-            <div className="flex items-center gap-3"><Volume2 className="w-5 h-5 text-neon-cyan" /><div><span className="font-pixel text-[11px] text-slate-200">MASTER AUDIO</span><p className="text-[10px] text-slate-400">Mute all music and sound effects</p></div></div><button aria-label="Toggle master audio mute" aria-pressed={settings.masterMuted} onClick={() => onUpdateSettings({ masterMuted: !settings.masterMuted })} className="px-3 py-2 border border-slate-600 rounded-lg">{settings.masterMuted ? 'MUTED' : 'ON'}</button>
+            <div className="flex items-center gap-3">
+              <Volume2 className="w-5 h-5 text-neon-cyan" />
+              <div>
+                <span className="font-pixel text-[11px] text-slate-200">MASTER AUDIO</span>
+                <p className="text-[10px] text-slate-400">Mute all music and sound effects</p>
+              </div>
+            </div>
+            <button
+              aria-label="Toggle master audio mute"
+              aria-pressed={settings.masterMuted}
+              onClick={() => onUpdateSettings({ masterMuted: !settings.masterMuted })}
+              className={`px-3 py-1.5 rounded-lg font-pixel text-[10px] border transition-all ${
+                settings.masterMuted
+                  ? 'bg-slate-900 border-slate-700 text-slate-500'
+                  : 'bg-neon-cyan/20 border-neon-cyan text-neon-cyan shadow-neon-cyan'
+              }`}
+            >
+              {settings.masterMuted ? 'MUTED' : 'ON'}
+            </button>
           </div>
           <div className="p-3 bg-black/50 border border-slate-800 rounded-xl flex items-center justify-between">
-            <div className="flex items-center gap-3"><Vibrate className="w-5 h-5 text-neon-pink" /><div><span className="font-pixel text-[11px] text-slate-200">TOUCH HAPTICS</span><p className="text-[10px] text-slate-400">Vibration on supported touch devices</p></div></div><button aria-label="Toggle touch haptics" aria-pressed={settings.hapticsEnabled} onClick={() => onUpdateSettings({ hapticsEnabled: !settings.hapticsEnabled })} className="px-3 py-2 border border-slate-600 rounded-lg">{settings.hapticsEnabled ? 'ON' : 'OFF'}</button>
+            <div className="flex items-center gap-3">
+              <Vibrate className="w-5 h-5 text-neon-pink" />
+              <div>
+                <span className="font-pixel text-[11px] text-slate-200">TOUCH HAPTICS</span>
+                <p className="text-[10px] text-slate-400">Vibration on supported touch devices</p>
+              </div>
+            </div>
+            <button
+              aria-label="Toggle touch haptics"
+              aria-pressed={settings.hapticsEnabled}
+              onClick={() => onUpdateSettings({ hapticsEnabled: !settings.hapticsEnabled })}
+              className={`px-3 py-1.5 rounded-lg font-pixel text-[10px] border transition-all ${
+                settings.hapticsEnabled
+                  ? 'bg-neon-pink/20 border-neon-pink text-neon-pink shadow-neon-pink'
+                  : 'bg-slate-900 border-slate-700 text-slate-500'
+              }`}
+            >
+              {settings.hapticsEnabled ? 'ON' : 'OFF'}
+            </button>
           </div>
           {/* 1. CRT Scanlines */}
           <div className="p-3 bg-black/50 border border-slate-800 rounded-xl flex items-center justify-between">

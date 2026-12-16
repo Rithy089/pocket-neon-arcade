@@ -4,7 +4,11 @@ import { progression } from '../utils/progression';
 
 export function PaletteModal({ onClose, onChange }: { onClose: () => void; onChange: () => void }) {
   const data = progression.getData();
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
+  return <div
+    data-arcade-modal="true"
+    onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+    className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
+  >
     <div className="palette-modal">
       <div className="palette-heading"><div><small>MAKE IT YOURS</small><h2>NEON PALETTES</h2></div><button onClick={onClose} aria-label="Close palettes"><X size={20} /></button></div>
       <p>Earn Neon Coins in every run. Unlock a new atmosphere.</p>

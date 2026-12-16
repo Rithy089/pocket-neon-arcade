@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X, Trophy, Medal, ChevronUp, ChevronDown, Check } from 'lucide-react';
 import { LeaderboardEntry, ChassisId } from '../types/game';
 import { soundManager } from '../utils/audio';
@@ -25,11 +25,22 @@ export const LeaderboardModal: React.FC<Props> = ({
   onSubmitInitials,
 }) => {
   const [initials, setInitials] = useState<[number, number, number]>([0, 0, 0]); // Index in CHARS
+  const [cursor, setCursor] = useState(0);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const callsignGroup = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (isOpen && pendingEntry) {
+      setInitials([0, 0, 0]);
+      setCursor(0);
+    }
+  }, [isOpen, pendingEntry]);
 
   if (!isOpen) return null;
 
   const cycleChar = (slotIndex: 0 | 1 | 2, direction: 1 | -1) => {
     soundManager.playPaddleBounce();
+    setCursor(slotIndex);
     setInitials((prev) => {
       const next = [...prev] as [number, number, number];
       const nextIdx = (next[slotIndex] + direction + CHARS.length) % CHARS.length;
@@ -43,11 +54,37 @@ export const LeaderboardModal: React.FC<Props> = ({
     soundManager.playCoin();
     if (onSubmitInitials) {
       onSubmitInitials(letters);
+      closeButton.current?.focus();
     }
   };
 
+  const handleTyping = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!pendingEntry || !onSubmitInitials || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+    if (event.key === 'Enter') {
+      // Keep native Enter activation for Tab navigation to close and chevron buttons.
+      if (event.target instanceof HTMLButtonElement) return;
+      event.preventDefault();
+      if (!event.repeat) handleConfirm();
+      return;
+    }
+    const erase = event.key === 'Backspace';
+    if (!erase && !/^[a-z]$/i.test(event.key)) return;
+    event.preventDefault();
+    const slot = erase ? Math.max(0, cursor - 1) : Math.min(cursor, 2);
+    const next: typeof initials = [...initials];
+    next[slot] = erase ? 0 : CHARS.indexOf(event.key.toUpperCase());
+    setInitials(next);
+    setCursor(erase ? slot : slot + 1);
+    callsignGroup.current?.focus();
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
+    <div
+      data-arcade-modal="true"
+      onKeyDown={handleTyping}
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-fadeIn"
+    >
       <div className="relative w-full max-w-lg bg-[#0a0c1a] border-2 border-neon-yellow rounded-2xl shadow-[0_0_40px_rgba(255,230,0,0.3)] p-5 sm:p-6 text-slate-100 font-pixel">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-slate-800">
@@ -61,6 +98,8 @@ export const LeaderboardModal: React.FC<Props> = ({
 
           <button
             onClick={onClose}
+            aria-label="Close leaderboard"
+            ref={closeButton}
             className="p-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-400 hover:text-white transition-colors"
           >
             <X className="w-5 h-5" />
@@ -77,26 +116,37 @@ export const LeaderboardModal: React.FC<Props> = ({
               SCORE: {pendingEntry.score} • WAVE {pendingEntry.wave}
             </div>
             <p className="text-[10px] text-slate-300 font-mono mb-3">
-              ENTER YOUR 3-LETTER ARCADE CALLSIGN:
+              Type 3 letters or use the arrows. Press Enter to save.
             </p>
 
             {/* 3-letter Slot Machine / Wheel */}
-            <div className="flex items-center justify-center gap-4 my-3">
+            <div ref={callsignGroup} data-initial-focus tabIndex={0} role="group" aria-label="Three-letter callsign" className="flex items-center justify-center gap-4 my-3 rounded-lg">
               {[0, 1, 2].map((slot) => {
                 const charIndex = initials[slot as 0 | 1 | 2];
                 const char = CHARS[charIndex];
                 return (
                   <div key={slot} className="flex flex-col items-center">
                     <button
+                      aria-label={`Next letter in slot ${slot + 1}`}
                       onClick={() => cycleChar(slot as 0 | 1 | 2, 1)}
                       className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-neon-cyan active:scale-90"
                     >
                       <ChevronUp className="w-4 h-4" />
                     </button>
-                    <div className="w-12 h-14 bg-black border-2 border-neon-cyan/70 rounded-lg flex items-center justify-center text-2xl font-bold text-white shadow-neon-cyan my-1">
-                      {char}
-                    </div>
                     <button
+                      aria-label={`Edit letter ${slot + 1}, ${char}`}
+                      aria-pressed={slot === Math.min(cursor, 2)}
+                      onClick={() => { setCursor(slot); callsignGroup.current?.focus(); }}
+                      className={`w-12 h-14 border-2 rounded-lg flex items-center justify-center text-2xl font-bold my-1 ${
+                        slot === Math.min(cursor, 2)
+                          ? 'bg-neon-cyan/20 border-neon-cyan text-neon-cyan shadow-neon-cyan'
+                          : 'bg-black border-slate-600 text-white'
+                      }`}
+                    >
+                      {char}
+                    </button>
+                    <button
+                      aria-label={`Previous letter in slot ${slot + 1}`}
                       onClick={() => cycleChar(slot as 0 | 1 | 2, -1)}
                       className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-neon-cyan active:scale-90"
                     >

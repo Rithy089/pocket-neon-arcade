@@ -24,6 +24,7 @@ export function useArcadeInput(options: {
   enabled: boolean;
   onAction: (action: ArcadeAction) => void;
   onInterrupt: () => void;
+  isReady?: () => boolean;
   allowDoubleTap?: () => boolean;
 }) {
   const optionsRef = useRef(options);
@@ -36,7 +37,7 @@ export function useArcadeInput(options: {
   const stickPointer = useRef<number | null>(null);
   const stickAxis = useRef({ x: 0, y: 0 });
   const actionPointers = useRef(new Set<number>());
-  const gesture = useRef<{ id: number; x: number; y: number; time: number } | null>(null);
+  const gesture = useRef<{ id: number; x: number; y: number; time: number; aiming: boolean; dragged: boolean } | null>(null);
   const lastTap = useRef({ time: -1000, x: 0, y: 0 });
 
   const reset = useCallback(() => {
@@ -123,13 +124,22 @@ export function useArcadeInput(options: {
         keys.current.clear();
         updateKeys();
       }
-      trackPointer(event);
-      gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, time: performance.now() };
-      dispatch('fire');
+      // A tap launches the previewed shot. A drag adjusts aim without firing.
+      const aiming = event.pointerType !== 'mouse' && !!optionsRef.current.isReady?.();
+      gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, time: performance.now(), aiming, dragged: false };
+      if (!aiming) {
+        trackPointer(event);
+        dispatch('fire');
+      }
     },
     onPointerMove(event: ReactPointerEvent<HTMLCanvasElement>) {
       if (!optionsRef.current.enabled) return;
       if (gesture.current?.id === event.pointerId || (event.pointerType === 'mouse' && !gesture.current)) {
+        const start = gesture.current;
+        if (start?.aiming && !start.dragged) {
+          if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < 8) return;
+          start.dragged = true;
+        }
         setMode(event.pointerType === 'touch' ? 'touch' : 'pointer');
         trackPointer(event);
       }
@@ -140,7 +150,10 @@ export function useArcadeInput(options: {
       const now = performance.now();
       const dx = event.clientX - start.x, dy = event.clientY - start.y;
       // Upward swipe or a quick double tap activates the tactical action.
-      if (event.pointerType !== 'mouse' && now - start.time < 450) {
+      if (start.aiming) {
+        if (!start.dragged && Math.hypot(dx, dy) < 8 && optionsRef.current.isReady?.()) dispatch('fire');
+        lastTap.current.time = -1000;
+      } else if (event.pointerType !== 'mouse' && now - start.time < 450) {
         if (dy < -45 && Math.abs(dy) > Math.abs(dx) * 1.3) dispatch('overdrive');
         else if (Math.hypot(dx, dy) < 16 && optionsRef.current.allowDoubleTap?.() !== false) {
           const previous = lastTap.current;

@@ -90,7 +90,11 @@ export const CyberShopModal: React.FC<Props> = ({ isOpen, onClose, onDataChange 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-fadeIn">
+    <div
+      data-arcade-modal="true"
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-fadeIn"
+    >
       <div className="relative w-full max-w-2xl max-h-[92vh] overflow-y-auto bg-[#0a0c1a] border-2 border-neon-cyan/70 rounded-2xl shadow-[0_0_40px_rgba(0,240,255,0.3)] p-4 sm:p-6 text-slate-100 font-pixel">
         {/* Header Bar */}
         <div className="flex items-center justify-between pb-4 border-b border-slate-800">
@@ -114,6 +118,7 @@ export const CyberShopModal: React.FC<Props> = ({ isOpen, onClose, onDataChange 
 
             <button
               onClick={onClose}
+              aria-label="Close shop"
               className="p-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-400 hover:text-white hover:border-slate-500 transition-colors"
             >
               <X className="w-5 h-5" />

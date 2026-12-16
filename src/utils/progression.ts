@@ -291,6 +291,12 @@ export class ProgressionManager {
     return { ...this.data };
   }
 
+  public canAffordUpgrade(): boolean {
+    const { upgrades, chassisUnlocked, shards } = this.data;
+    return Object.values(upgrades).some(u => u.tier < u.maxTier && u.costs[u.tier] <= shards)
+      || Object.values(CHASSIS_CONFIGS).some(c => !chassisUnlocked[c.id] && c.cost <= shards);
+  }
+
   public addShards(amount: number): number {
     this.data.shards += savedInteger(amount, 0);
     this.saveData(this.data);

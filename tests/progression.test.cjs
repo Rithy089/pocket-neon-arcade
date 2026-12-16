@@ -28,6 +28,23 @@ function loadStore(saved, storageBlocked = false) {
   return { ...load(path.resolve('src/utils/progression.ts')), storage };
 }
 
+test('shop badge checks next tier prices and locked chassis, excluding maxed and owned items', () => {
+  const { progression } = loadStore({ shards: 39 });
+  assert.equal(progression.canAffordUpgrade(), false);
+  progression.addShards(1);
+  assert.equal(progression.canAffordUpgrade(), true);
+  progression.upgradeTier('magnetField');
+  progression.addShards(40);
+  assert.equal(progression.canAffordUpgrade(), false);
+
+  const upgrades = Object.fromEntries(Object.keys(progression.getData().upgrades).map(id => [id, { tier: 5 }]));
+  const maxed = loadStore({ shards: 250, upgrades }).progression;
+  assert.equal(maxed.canAffordUpgrade(), true);
+  maxed.unlockChassis('phantom');
+  maxed.addShards(250);
+  assert.equal(maxed.canAffordUpgrade(), false);
+});
+
 test('migrates an existing wallet, upgrades and leaderboard without resetting them', () => {
   const { progression } = loadStore({ shards: 321, highScore: 54000, highScoreEntries: [{ score: 54000, initials: 'ACE' }], settings: { crtEnabled: false } });
   const data = progression.getData();

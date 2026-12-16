@@ -9,7 +9,7 @@ export function useArcadeDialogs(open: boolean, onClose: () => void) {
     if (!open) return;
     soundManager.playUiBeep();
     const previous = document.activeElement as HTMLElement | null;
-    const dialog = document.querySelector<HTMLElement>('.fixed.z-50 > div');
+    const dialog = document.querySelector<HTMLElement>('[data-arcade-modal="true"] > div');
     if (!dialog) return;
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
@@ -18,7 +18,7 @@ export function useArcadeDialogs(open: boolean, onClose: () => void) {
     const root = document.querySelector<HTMLElement>('.arcade-shell');
     if (root) root.inert = true;
     const focusable = () => Array.from(dialog.querySelectorAll<HTMLElement>('button:not(:disabled), input, select, a[href], [tabindex="0"]'));
-    (focusable()[0] || dialog).focus();
+    (dialog.querySelector<HTMLElement>('[data-initial-focus]') || focusable()[0] || dialog).focus();
     const keydown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); closeRef.current(); }
       if (event.key === 'Tab') {

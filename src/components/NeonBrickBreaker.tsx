@@ -60,6 +60,35 @@ const CANVAS_HEIGHT = 720;
 const PADDLE_HEIGHT = 16;
 const BALL_RADIUS = 7;
 const INITIAL_BALL_SPEED = 6.2;
+const GUARDIAN_BONUS = 8000;
+
+// Store the preview vector on the ball so launching only has to detach it.
+function aimBall(ball: Ball, paddle: Paddle) {
+  ball.x = paddle.x + paddle.width / 2;
+  ball.y = paddle.y - ball.radius - 2;
+  const offset = (ball.x - CANVAS_WIDTH / 2) / (CANVAS_WIDTH / 2);
+  const angle = 0.1 - offset * 0.45;
+  ball.dx = Math.sin(angle) * ball.speed;
+  ball.dy = -Math.cos(angle) * ball.speed;
+}
+
+function createReadyBall(paddle: Paddle): Ball {
+  const ball: Ball = {
+    id: `ready-${Date.now()}`, x: 0, y: 0, dx: 0, dy: 0,
+    radius: BALL_RADIUS, speed: INITIAL_BALL_SPEED, attachedToPaddle: true,
+    trail: [], color: '#00f0ff', isPlasma: false,
+  };
+  aimBall(ball, paddle);
+  return ball;
+}
+
+function guardReflection(ball: Ball) {
+  const minDy = Math.min(ball.speed, Math.max(1.4, ball.speed * 0.22));
+  if (Math.abs(ball.dy) >= minDy) return;
+  // A top-face reflection can produce -0. Keep it pointing away from the face.
+  ball.dy = ball.dy < 0 || Object.is(ball.dy, -0) ? -minDy : minDy;
+  ball.dx = Math.sign(ball.dx) * Math.sqrt(ball.speed ** 2 - minDy ** 2);
+}
 
 export const NeonBrickBreaker: React.FC<Props> = ({
   onScoreUpdate,
@@ -78,6 +107,8 @@ export const NeonBrickBreaker: React.FC<Props> = ({
   const [score, setScore] = useState<number>(0);
   const [highScore, setHighScore] = useState<number>(() => progression.getData().highScore);
   const [runShards, setRunShards] = useState<number>(0);
+  const [runSummary, setRunSummary] = useState({ bonus: 0, maxCombo: 0 });
+  const [showIntro, setShowIntro] = useState(true);
   const [lives, setLives] = useState<number>(3);
   const [wave, setWave] = useState<number>(1);
   const [combo, setCombo] = useState<number>(0);
@@ -355,6 +386,20 @@ export const NeonBrickBreaker: React.FC<Props> = ({
     addFloatingText('HYPER-STATE OVERDRIVE!', s.paddle.x + s.paddle.width / 2, s.paddle.y - 30, '#ffe600');
   }, []);
 
+  const endOverdrive = useCallback((bossActive: boolean) => {
+    const s = stateRef.current;
+    s.overdriveTimer = 0;
+    s.isOverdriveActive = false;
+    setIsOverdriveActive(false);
+    soundManager.setBgmIntensity(bossActive ? 'boss' : 'normal');
+    s.balls.forEach(ball => {
+      if (ball.isPlasma) {
+        ball.isPlasma = false;
+        ball.color = '#00f0ff';
+      }
+    });
+  }, []);
+
   // Initialize Wave
   const initWave = useCallback((targetWave: number, keepStats = false) => {
     const s = stateRef.current;
@@ -370,16 +415,12 @@ export const NeonBrickBreaker: React.FC<Props> = ({
     const bannerInfo = getWaveTitle(targetWave);
     setWaveBanner(bannerInfo);
 
-    if (bannerInfo.isBoss) {
-      soundManager.setBgmIntensity('boss');
-    } else {
-      soundManager.setBgmIntensity('normal');
-    }
+    endOverdrive(bannerInfo.isBoss);
+    setShowIntro(!keepStats && targetWave === 1);
 
     if (!keepStats) {
       s.score = 0;
       s.maxCombo = 0;
-      s.overdriveTimer = 0;
       s.lives = 3 + chassisCfg.bonusLives;
       s.runShards = 0;
       s.totalBricksCleared = 0;
@@ -387,13 +428,11 @@ export const NeonBrickBreaker: React.FC<Props> = ({
       s.relicsAwakened = 0;
       s.livesLostThisRun = 0;
       s.overdriveMeter = 0;
-      s.isOverdriveActive = false;
       setScore(0);
       callbacksRef.current.onScoreUpdate(0);
       setLives(s.lives);
       setRunShards(0);
       setOverdriveMeter(0);
-      setIsOverdriveActive(false);
     }
 
     s.combo = 0;
@@ -416,6 +455,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
     s.paddle.speed = chassisCfg.speed;
     s.paddle.color = chassisCfg.color;
     s.paddle.x = (CANVAS_WIDTH - chassisCfg.width) / 2;
+    s.paddle.trail = [];
     s.paddle.laserMode = false;
     s.paddle.shieldActive = chassisCfg.hasBarrierShield;
 
@@ -446,25 +486,11 @@ export const NeonBrickBreaker: React.FC<Props> = ({
     }
 
     // Single ball attached to paddle
-    s.balls = [
-      {
-        id: `ball-init-${Date.now()}`,
-        x: s.paddle.x + s.paddle.width / 2,
-        y: s.paddle.y - BALL_RADIUS - 2,
-        radius: BALL_RADIUS,
-        dx: INITIAL_BALL_SPEED * (Math.random() > 0.5 ? 0.75 : -0.75),
-        dy: -INITIAL_BALL_SPEED,
-        speed: INITIAL_BALL_SPEED,
-        attachedToPaddle: true,
-        trail: [],
-        color: '#00f0ff',
-        isPlasma: false,
-      },
-    ];
+    s.balls = [createReadyBall(s.paddle)];
 
     s.gameState = 'READY';
     setGameState('READY');
-  }, []);
+  }, [endOverdrive]);
 
   // Launch Ball
   const launchBall = useCallback(() => {
@@ -473,12 +499,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
       s.gameState = 'PLAYING';
       setGameState('PLAYING');
       s.balls.forEach((b) => {
-        if (b.attachedToPaddle) {
-          b.attachedToPaddle = false;
-          const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.45;
-          b.dx = Math.cos(angle) * b.speed;
-          b.dy = Math.sin(angle) * b.speed;
-        }
+        b.attachedToPaddle = false;
       });
       soundManager.playPaddleBounce();
       soundManager.startBgm();
@@ -553,6 +574,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
 
   const input = useArcadeInput({
     enabled: !isObscured,
+    isReady: () => stateRef.current.gameState === 'READY',
     allowDoubleTap: () => !stateRef.current.paddle.laserMode && !stateRef.current.isOverdriveActive,
     onAction: (action) => {
       if (action === 'fire') fireLaserOrLaunch();
@@ -610,10 +632,10 @@ export const NeonBrickBreaker: React.FC<Props> = ({
         if (s.waveTransitionRemaining <= 0) initWave(s.wave + 1, true);
       }
 
-      // Check Hit Stop (Physics pause during critical impacts)
-      if (s.hitStopTimer > 0) {
-        s.hitStopTimer -= dt;
-      } else if (s.gameState === 'PLAYING' && simulationActive) {
+      const hitStopped = s.hitStopTimer > 0;
+      if (hitStopped) s.hitStopTimer -= dt;
+      const playing = simulationActive && !hitStopped && s.gameState === 'PLAYING';
+      if (playing || (simulationActive && s.gameState === 'READY')) {
         // --- 1. Paddle Movement ---
         const controls = inputState.current;
         const frame = dt * 60;
@@ -623,7 +645,6 @@ export const NeonBrickBreaker: React.FC<Props> = ({
           const targetX = controls.pointerX * CANVAS_WIDTH - s.paddle.width / 2;
           s.paddle.x += (targetX - s.paddle.x) * (1 - Math.pow(0.55, frame));
         }
-        if (controls.firing) fireLaserOrLaunch();
 
         // Clamp inside arena walls
         if (s.paddle.x < 12) s.paddle.x = 12;
@@ -635,6 +656,12 @@ export const NeonBrickBreaker: React.FC<Props> = ({
         s.paddle.trail.push({ x: s.paddle.x, y: s.paddle.y, width: s.paddle.width, alpha: 0.4 });
         if (s.paddle.trail.length > 5) s.paddle.trail.shift();
 
+        if (s.gameState === 'READY') {
+          for (const ball of s.balls) if (ball.attachedToPaddle) aimBall(ball, s.paddle);
+        } else if (controls.firing) fireLaserOrLaunch();
+      }
+
+      if (playing) {
         // --- 2. Combo Timer Decay ---
         if (s.combo > 0) {
           const capacitorBonus = progData.upgrades.comboCapacitor.tier * 0.6;
@@ -655,13 +682,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
             fireLaserOrLaunch();
           }
           if (s.overdriveTimer <= 0) {
-            s.isOverdriveActive = false;
-            setIsOverdriveActive(false);
-            soundManager.setBgmIntensity(s.boss ? 'boss' : 'normal');
-            s.balls.forEach((b) => {
-              b.isPlasma = false;
-              b.color = '#00f0ff';
-            });
+            endOverdrive(!!s.boss);
           }
         }
 
@@ -999,7 +1020,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
             soundManager.playExplosion(true);
             spawnParticles(b.x + b.width / 2, b.y + b.height / 2, '#ffe600', 60, 2);
             spawnShards(b.x + b.width / 2, b.y + b.height / 2, 25);
-            s.score += 8000;
+            s.score += GUARDIAN_BONUS;
             setScore(s.score);
             callbacksRef.current.onScoreUpdate(s.score);
             callbacksRef.current.onTriggerAchievementToast('boss_slayer');
@@ -1056,11 +1077,13 @@ export const NeonBrickBreaker: React.FC<Props> = ({
           if (ball.x - ball.radius <= 12) {
             ball.x = 12 + ball.radius;
             ball.dx = Math.abs(ball.dx);
+            guardReflection(ball);
             soundManager.playWallBounce();
             spawnParticles(ball.x, ball.y, ball.color, 5, 0.8, true);
           } else if (ball.x + ball.radius >= CANVAS_WIDTH - 12) {
             ball.x = CANVAS_WIDTH - 12 - ball.radius;
             ball.dx = -Math.abs(ball.dx);
+            guardReflection(ball);
             soundManager.playWallBounce();
             spawnParticles(ball.x, ball.y, ball.color, 5, 0.8, true);
           }
@@ -1069,6 +1092,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
           if (ball.y - ball.radius <= 12) {
             ball.y = 12 + ball.radius;
             ball.dy = Math.abs(ball.dy);
+            guardReflection(ball);
             soundManager.playWallBounce();
             spawnParticles(ball.x, ball.y, ball.color, 5, 0.8, true);
           }
@@ -1116,6 +1140,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
                 if (approach < 0) {
                   ball.dx -= 2 * approach * nx;
                   ball.dy -= 2 * approach * ny;
+                  guardReflection(ball);
                 }
                 node.hp -= ball.isPlasma ? 4 : 2;
                 soundManager.playBrickHit(true, s.combo);
@@ -1146,6 +1171,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
                 ball.dx = Math.abs(ball.dx);
               }
 
+              guardReflection(ball);
               const dmg = ball.isPlasma ? 8 : 4;
               b.hp = Math.max(0, b.hp - dmg);
               setBossHp({ current: b.hp, max: b.maxHp, name: b.name });
@@ -1189,6 +1215,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
                   ball.y = brick.y + brick.height + ball.radius;
                   ball.dy = Math.abs(ball.dy);
                 }
+                guardReflection(ball);
               }
 
               // Check Phase / Shield state
@@ -1223,6 +1250,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
               setBarrierCharges(s.barrierCharges);
               ball.y = CANVAS_HEIGHT - 35;
               ball.dy = -Math.abs(ball.dy);
+              guardReflection(ball);
               soundManager.playShieldDeflect();
               triggerShake(7);
               addShockwave(ball.x, CANVAS_HEIGHT - 10, '#39ff14', 120);
@@ -1259,6 +1287,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
       // Helper: Destroy Brick
       function destroyBrick(brick: Brick) {
         s.combo++;
+        if (s.combo <= 25 && s.combo % 5 === 0) soundManager.playCombo(s.combo);
         s.comboTimer = 0;
         setCombo(s.combo);
 
@@ -1374,6 +1403,10 @@ export const NeonBrickBreaker: React.FC<Props> = ({
       function handleLoseLife() {
         // Several hazards can overlap in one frame. Only the active life can be lost.
         if (s.gameState !== 'PLAYING') return;
+        endOverdrive(!!s.boss);
+        publishedBuffs = { ...publishedBuffs, overdrive: 0 };
+        setActivePowerUps(publishedBuffs);
+        s.lasers = [];
         s.bossHazards = [];
         if (s.boss) {
           s.boss.laserFiringTimer = 0;
@@ -1390,6 +1423,10 @@ export const NeonBrickBreaker: React.FC<Props> = ({
 
         if (s.lives <= 0) {
           s.gameState = 'GAMEOVER';
+          s.balls = [];
+          const bonus = Math.floor(s.score / 1000) + (s.wave - 1) * 5 + Math.floor(s.maxCombo / 5) * 3;
+          setRunSummary({ bonus, maxCombo: s.maxCombo });
+          callbacksRef.current.onShardsUpdate(progression.addShards(bonus));
           setGameState('GAMEOVER');
           soundManager.playGameOver();
           soundManager.stopBgm();
@@ -1404,21 +1441,8 @@ export const NeonBrickBreaker: React.FC<Props> = ({
           }
         } else {
           // Respawn single ball attached to paddle
-          s.balls = [
-            {
-              id: `b-respawn-${Date.now()}`,
-              x: s.paddle.x + s.paddle.width / 2,
-              y: s.paddle.y - BALL_RADIUS - 2,
-              radius: BALL_RADIUS,
-              dx: INITIAL_BALL_SPEED * (Math.random() > 0.5 ? 0.75 : -0.75),
-              dy: -INITIAL_BALL_SPEED,
-              speed: INITIAL_BALL_SPEED,
-              attachedToPaddle: true,
-              trail: [],
-              color: '#00f0ff',
-              isPlasma: false,
-            },
-          ];
+          s.balls = [createReadyBall(s.paddle)];
+          setShowIntro(false);
           s.gameState = 'READY';
           setGameState('READY');
         }
@@ -1772,6 +1796,19 @@ export const NeonBrickBreaker: React.FC<Props> = ({
 
       // 11. Balls & Ribbon Motion Trails
       s.balls.forEach((ball) => {
+        if (s.gameState === 'READY' && ball.attachedToPaddle) {
+          ctx.save();
+          ctx.fillStyle = ball.color;
+          ctx.shadowColor = ball.color;
+          ctx.shadowBlur = glow(6);
+          for (let distance = 14 + (currentTime * 0.025) % 13; distance < 104; distance += 13) {
+            ctx.globalAlpha = 1 - distance / 125;
+            ctx.beginPath();
+            ctx.arc(ball.x + distance * ball.dx / ball.speed, ball.y + distance * ball.dy / ball.speed, 2.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
         ball.trail.forEach((t, idx) => {
           ctx.save();
           const trAlpha = (idx / ball.trail.length) * 0.45;
@@ -1872,7 +1909,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
     };
     animationFrameId = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(animationFrameId);
-  }, [settings.bloomMode, inputState, fireLaserOrLaunch]);
+  }, [settings.bloomMode, inputState, fireLaserOrLaunch, initWave, endOverdrive]);
 
   return (
     <div className="game-module relative w-full max-w-[640px] mx-auto select-none">
@@ -2023,23 +2060,25 @@ export const NeonBrickBreaker: React.FC<Props> = ({
 
         {/* --- READY / LAUNCH PROMPT --- */}
         {gameState === 'READY' && (
-          <div className="absolute inset-0 bg-black/45 backdrop-blur-[2px] flex flex-col items-center justify-center pointer-events-none z-30">
-            <div className="bg-arcade-panel/95 border-2 border-neon-cyan p-6 rounded-2xl shadow-neon-cyan text-center max-w-sm mx-4 animate-bounce">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 mb-2 rounded-full bg-amber-500/15 border border-amber-400/50 text-amber-300 font-mono text-[9px] tracking-widest">
-                <Landmark className="w-3 h-3" />
-                <span>CAMBODIA EDITION • {waveBanner?.landmarkLabel || 'ANGKOR WAT'}</span>
-              </div>
-              <h2 className="font-pixel text-neon-cyan text-xs sm:text-sm mb-1">
+          <div className="launch-prompt pointer-events-none absolute z-30 left-2 right-2 bottom-[24%] text-center">
+            <div className="inline-block max-w-full rounded-xl border border-neon-cyan/70 bg-arcade-panel/95 px-3 py-2 shadow-neon-cyan">
+              {showIntro && (
+                <div className="flex items-center justify-center gap-1.5 text-amber-300 font-mono text-[10px] tracking-widest mb-1">
+                  <Landmark className="w-3 h-3" /> CAMBODIA NEON EDITION
+                </div>
+              )}
+              <h2 className="font-pixel text-neon-cyan text-[9px] sm:text-xs leading-relaxed">
                 {waveBanner?.title || `WAVE ${wave}`}
+                <span className="sr-only"> {waveBanner?.subtitle}</span>
               </h2>
-              <p className="text-[10px] text-neon-pink font-mono mb-3">{waveBanner?.subtitle}</p>
-              <p className="text-xs text-slate-300 font-mono mb-4 leading-relaxed">
-                Tap the field, press A / <span className="text-neon-pink font-bold">SHOOT</span>, or press{' '}
-                <span className="text-neon-pink font-bold">SPACE</span> to launch!
+              <p className="mt-1 text-xs font-semibold text-white">
+                Move to aim · <span className="text-neon-green">Tap, SHOOT or Space</span> to launch
               </p>
-              <div className="text-[11px] font-pixel text-neon-green animate-pulse">
-                ► READY PLAYER ONE ◄
-              </div>
+              {showIntro && (
+                <p className="border-t border-white/15 pt-1 mt-1 text-[11px] text-slate-200">
+                  <span className="text-amber-300">✦ +18% Overdrive</span> · 💣 Blast · 3x Multiball · ♥ Life
+                </p>
+              )}
             </div>
           </div>
         )}
@@ -2049,8 +2088,13 @@ export const NeonBrickBreaker: React.FC<Props> = ({
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm flex flex-col items-center justify-center pointer-events-none z-30 animate-fadeIn">
             <div className="text-center p-6 bg-black/85 border-2 border-neon-green rounded-2xl shadow-neon-green max-w-sm mx-4">
               <Sparkles className="w-10 h-10 text-neon-green mx-auto mb-2 animate-bounce" />
-              <div className="font-pixel text-base text-neon-green mb-1">WAVE CLEARED!</div>
+              <div className="font-pixel text-xs sm:text-base text-neon-green mb-1">
+                {isBossWave(wave) ? 'GUARDIAN DEFEATED!' : 'WAVE CLEARED!'}
+              </div>
               <p className="font-mono text-xs text-slate-300 mb-3">Next frequency inbound in {waveGraceSeconds}s...</p>
+              {isBossWave(wave) && (
+                <div className="text-[10px] font-pixel text-neon-cyan mb-2">+{GUARDIAN_BONUS.toLocaleString()} BOSS BONUS</div>
+              )}
               <div className="text-[10px] font-pixel text-neon-yellow animate-pulse">
                 +{waveClearBonus.toLocaleString()} WAVE CLEAR BONUS
               </div>
@@ -2061,11 +2105,21 @@ export const NeonBrickBreaker: React.FC<Props> = ({
         {/* --- PAUSE OVERLAY --- */}
         {gameState === 'PAUSED' && (
           <div className="absolute inset-0 bg-black/85 backdrop-blur-md flex flex-col items-center justify-center z-40">
-            <div className="bg-arcade-panel border-2 border-neon-yellow p-8 rounded-2xl shadow-neon-yellow text-center max-w-sm mx-4">
-              <Pause className="w-12 h-12 text-neon-yellow mx-auto mb-3 animate-pulse" />
-              <h2 className="font-pixel text-xl text-neon-yellow mb-2">SYSTEM PAUSED</h2>
-              <p className="text-xs text-slate-300 mb-6 font-mono">The neon matrix is held in stasis.</p>
-              <div className="flex flex-col gap-3">
+            <div className="bg-arcade-panel border-2 border-neon-yellow p-5 rounded-2xl shadow-neon-yellow text-center max-w-sm mx-2">
+              <h2 className="flex items-center justify-center gap-2 font-pixel text-base text-neon-yellow">
+                <Pause className="w-5 h-5" /> SYSTEM PAUSED
+              </h2>
+              <section className="my-2 rounded-lg bg-black/50 border border-white/10 px-2 py-2 text-xs leading-4 sm:leading-5">
+                <h3 className="font-pixel text-neon-cyan text-[9px] mb-1">FIELD GUIDE</h3>
+                <p className="text-amber-300">✦ Temple Relic grants +18% Overdrive</p>
+                <p>💣 Explosive blasts nearby bricks</p>
+                <p className="text-sky-300">Phase bricks deflect hits while shielded</p>
+                <div className="grid grid-cols-3 gap-x-1 border-t border-white/15 mt-1 pt-1 text-slate-100">
+                  <span>3x Multiball</span><span>W Wide</span><span>⚡ Laser</span>
+                  <span>S Slow</span><span>♥ Life</span><span>⛨ Shield</span>
+                </div>
+              </section>
+              <div className="flex flex-col gap-2">
                 <button
                   onClick={togglePause}
                   className="px-6 py-3 bg-neon-yellow/20 hover:bg-neon-yellow/30 border border-neon-yellow text-neon-yellow font-pixel text-xs rounded-xl shadow-neon-yellow transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
@@ -2092,26 +2146,28 @@ export const NeonBrickBreaker: React.FC<Props> = ({
         {/* --- GAME OVER OVERLAY --- */}
         {gameState === 'GAMEOVER' && (
           <div className="absolute inset-0 bg-black/90 backdrop-blur-md flex flex-col items-center justify-center z-40 p-4">
-            <div className="bg-arcade-panel border-2 border-neon-red p-6 sm:p-8 rounded-2xl shadow-[0_0_35px_rgba(255,7,58,0.5)] text-center max-w-md w-full animate-flicker">
+            <div className="bg-arcade-panel border-2 border-neon-red p-5 rounded-2xl shadow-[0_0_35px_rgba(255,7,58,0.5)] text-center max-w-md w-full">
               <h2 className="font-pixel text-2xl text-neon-red mb-2 tracking-wider">GAME OVER</h2>
-              <div className="h-0.5 bg-neon-red/50 w-full my-3" />
-
-              <div className="grid grid-cols-3 gap-2 my-4 text-center font-pixel text-xs bg-black/60 p-3 rounded-xl border border-slate-800">
+              <div className="grid grid-cols-[1.5fr_1fr_1fr] gap-1 my-3 text-center font-pixel text-xs bg-black/60 p-2 rounded-xl border border-slate-800">
                 <div>
                   <span className="text-[9px] text-slate-400 block mb-1 font-mono">FINAL SCORE</span>
-                  <span className="text-base text-neon-yellow">{score}</span>
+                  <span className="sm:text-base text-neon-yellow">{score}</span>
                 </div>
                 <div>
                   <span className="text-[9px] text-slate-400 block mb-1 font-mono">WAVE</span>
-                  <span className="text-base text-neon-cyan">{wave}</span>
+                  <span className="sm:text-base text-neon-cyan">{wave}</span>
                 </div>
                 <div>
-                  <span className="text-[9px] text-slate-400 block mb-1 font-mono">COINS</span>
-                  <span className="text-base text-neon-green">+{runShards}</span>
+                  <span className="text-[9px] text-slate-400 block mb-1 font-mono">MAX COMBO</span>
+                  <span className="sm:text-base text-neon-pink">{runSummary.maxCombo}x</span>
                 </div>
               </div>
 
-              <div className="flex flex-col gap-2.5 mt-5">
+              <div className="font-mono text-xs border-y border-neon-yellow/30 py-2">
+                <p className="font-pixel text-[10px] text-neon-yellow mb-1">+{runShards + runSummary.bonus} NEON COINS</p>
+                <p>{runShards} caught <span className="text-neon-green ml-2">+{runSummary.bonus} Run Bonus</span></p>
+              </div>
+              <div className="flex flex-col gap-2.5 mt-3">
                 <button
                   onClick={restartGame}
                   className="w-full py-3.5 bg-neon-pink hover:bg-neon-pink/90 text-white font-pixel text-xs rounded-xl shadow-neon-pink transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95 font-bold"
@@ -2121,9 +2177,12 @@ export const NeonBrickBreaker: React.FC<Props> = ({
                 <div className="flex gap-2">
                   <button
                     onClick={onOpenShop}
-                    className="flex-1 py-2.5 bg-neon-cyan/20 hover:bg-neon-cyan/30 border border-neon-cyan text-neon-cyan font-pixel text-xs rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
+                    className="flex-1 py-2.5 bg-neon-cyan/20 hover:bg-neon-cyan/30 border border-neon-cyan text-neon-cyan font-pixel text-xs rounded-xl transition-all flex flex-col items-center justify-center gap-1 cursor-pointer active:scale-95"
                   >
-                    <Disc3 className="w-3.5 h-3.5" /> SHOP
+                    <span className="flex items-center gap-1.5"><Disc3 className="w-3.5 h-3.5" /> SHOP</span>
+                    {progression.canAffordUpgrade() && (
+                      <span className="rounded-full bg-neon-green shadow-neon-green text-black font-mono font-bold text-[10px] px-1 whitespace-nowrap">UPGRADE READY!</span>
+                    )}
                   </button>
                   <button
                     onClick={() => onOpenLeaderboard()}
@@ -2138,7 +2197,7 @@ export const NeonBrickBreaker: React.FC<Props> = ({
         )}
       </div>
 
-      <ArcadeControls input={input} disabled={isObscured} overdrive={overdriveMeter} active={isOverdriveActive} playing={gameState === 'PLAYING'} />
+      <ArcadeControls input={input} disabled={isObscured} overdrive={overdriveMeter} active={isOverdriveActive} gameState={gameState} />
     </div>
   );
 };

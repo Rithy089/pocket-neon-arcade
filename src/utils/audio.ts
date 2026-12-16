@@ -10,6 +10,7 @@ class SoundManager {
   private sfxGain: GainNode | null = null;
   private bgmGain: GainNode | null = null;
   private bgmFilter: BiquadFilterNode | null = null;
+  private hiHatBuffer: AudioBuffer | null = null;
 
   // Synthwave BGM Sequencer state
   private isBgmPlaying: boolean = false;
@@ -196,14 +197,14 @@ class SoundManager {
 
   private playHiHatTick(time: number) {
     if (!this.ctx || !this.sfxGain) return;
-    const bufferSize = Math.floor(this.ctx.sampleRate * 0.02);
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * 0.15;
+    if (!this.hiHatBuffer) {
+      const size = Math.floor(this.ctx.sampleRate * 0.02);
+      this.hiHatBuffer = this.ctx.createBuffer(1, size, this.ctx.sampleRate);
+      const data = this.hiHatBuffer.getChannelData(0);
+      for (let i = 0; i < size; i++) data[i] = (Math.random() * 2 - 1) * 0.15;
     }
     const noise = this.ctx.createBufferSource();
-    noise.buffer = buffer;
+    noise.buffer = this.hiHatBuffer;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'highpass';
@@ -525,7 +526,7 @@ class SoundManager {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
 
-    const basePitch = Math.min(1800, 440 + comboCount * 70);
+    const basePitch = Math.min(1800, 440 + comboCount * 54);
     osc.type = 'sine';
     osc.frequency.setValueAtTime(basePitch, t);
     osc.frequency.exponentialRampToValueAtTime(basePitch * 1.35, t + 0.1);
